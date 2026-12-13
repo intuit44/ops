@@ -313,30 +313,24 @@ type JsonSchema = {
 };
 
 /**
- * A closing line naming the fields each shape of the answer must have, in the
- * order to write them: list fields last. In the full #690 evals, 5 of 306
- * Bedrock reviews stopped after a long `findings` list and never wrote
- * `summary`, which the schema requires; the first fix, a reminder of the fields
- * alone, still left 4 and 1. Writing the short fields first means a long
- * list no longer sits between the model and the field it forgets. The parser
- * does not care about order. Empty when the schema names no required fields.
+ * A closing line naming the fields each shape of the answer must have. In the
+ * full #690 eval, 4 of 153 Bedrock reviews stopped after a long `findings` list
+ * and left out `summary`, which the schema requires; a missing field cannot be
+ * repaired, so the reminder comes last, after the schema. Empty when the schema
+ * names no required fields. Asking for the short fields before the lists was
+ * tried and dropped: in two more full runs it traded the missing `summary` for a
+ * missing `findings` and lost tune passes. The few misses left get production's
+ * repair turn.
  */
 export const requiredFieldsReminder = (schema: unknown): string => {
   if (typeof schema !== "object" || schema === null) return "";
   const root = schema as JsonSchema;
-  const isList = (branch: JsonSchema, key: string): boolean => {
-    const type = branch.properties?.[key]?.type;
-    return type === "array" || (Array.isArray(type) && type.includes("array"));
-  };
   const shapes = [root, ...(root.anyOf ?? []), ...(root.oneOf ?? [])]
-    .filter((branch) => (branch.required ?? []).length > 0)
-    .map((branch) => {
-      const required = branch.required ?? [];
-      return [...required.filter((key) => !isList(branch, key)), ...required.filter((key) => isList(branch, key))];
-    });
+    .map((branch) => branch.required ?? [])
+    .filter((required) => required.length > 0);
   if (shapes.length === 0) return "";
   const listed = shapes.map((required) => `{${required.join(", ")}}`).join(" or ");
-  return `\nWrite the fields in this order, with any list last, and check that the object has every one before you close it: ${listed}.`;
+  return `\nBefore you close the object, check that it has every field its shape requires: ${listed}.`;
 };
 
 /**

@@ -90,7 +90,7 @@ test("the Bedrock request goes to us-west-2 under the ARN, and the SDK knows the
   assert.ok(system.includes(BEDROCK_JSON_INSTRUCTION), system);
   assert.ok(system.includes('"properties":{"a":{"type":"string"}}'), system);
   // This schema requires nothing, so no required-fields reminder follows it.
-  assert.doesNotMatch(system, /Write the fields in this order/);
+  assert.doesNotMatch(system, /Before you close the object/);
 });
 
 test("with AWS_BEARER_TOKEN_BEDROCK set, Bedrock sends it and never signs or looks for credentials", async () => {
@@ -350,16 +350,16 @@ test("fixQuoteSlips deletes a stray quote after a closer and escapes quotes the 
   assert.equal(fixQuoteSlips('{"a" "b"}'), '{"a" "b"}');
 });
 
-test("requiredFieldsReminder lists each shape's required fields with lists last, and nothing for a schema with none", () => {
+test("requiredFieldsReminder names each shape's required fields, and nothing for a schema with none", () => {
   const review = {
     oneOf: [
-      { type: "object", properties: { status: { type: "string" }, findings: { type: "array" }, summary: { type: "string" } }, required: ["status", "findings", "summary"] },
+      { type: "object", properties: {}, required: ["status", "findings", "summary"] },
       { type: "object", properties: {}, required: ["status", "reason"] },
     ],
   };
   assert.equal(
     requiredFieldsReminder(review),
-    "\nWrite the fields in this order, with any list last, and check that the object has every one before you close it: {status, summary, findings} or {status, reason}.",
+    "\nBefore you close the object, check that it has every field its shape requires: {status, findings, summary} or {status, reason}.",
   );
   assert.equal(requiredFieldsReminder({ type: "object", properties: { a: { type: "string" } } }), "");
   assert.equal(requiredFieldsReminder(undefined), "");
