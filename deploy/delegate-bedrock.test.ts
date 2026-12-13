@@ -4,6 +4,7 @@ import {
   DELEGATE_BEDROCK_PROD_PROFILES,
   DELEGATE_BEDROCK_REVIEWER_ROLE_ARN,
   delegateBedrockEnvironment,
+  DELEGATE_BEDROCK_REPOS,
   workerTaskRolePolicy,
 } from "./components/worker";
 
@@ -56,11 +57,16 @@ describe("delegateBedrockEnvironment", () => {
       "arn:aws:bedrock:us-west-2:394495727159:application-inference-profile/def",
   };
 
-  it("sets both entries, plain, when profiles are known", () => {
-    assert.deepEqual(delegateBedrockEnvironment(profiles), [
+  it("sets every entry, plain, when profiles are known", () => {
+    assert.deepEqual(delegateBedrockEnvironment(profiles, "thegoodparty/ops"), [
       { name: "DELEGATE_BEDROCK_ROLE_ARN", value: DELEGATE_BEDROCK_REVIEWER_ROLE_ARN },
       { name: "DELEGATE_BEDROCK_PROFILES", value: JSON.stringify(profiles) },
+      { name: "DELEGATE_BEDROCK_REPOS", value: "thegoodparty/ops" },
     ]);
+  });
+
+  it("routes only ops to Bedrock in prod", () => {
+    assert.equal(DELEGATE_BEDROCK_REPOS, "thegoodparty/ops");
   });
 
   it("sets neither until the profile ARNs are filled in", () => {

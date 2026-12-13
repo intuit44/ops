@@ -52,13 +52,26 @@ export const DELEGATE_BEDROCK_PROD_PROFILES: Record<string, string> = {
 };
 
 /**
- * The two plain (non-secret) environment entries for the worker container.
+ * The repos whose reviews run on Bedrock, read by `bedrockReviewFor` in
+ * `delegate/agents/pr-reviewer.ts`: a comma-separated list of `owner/repo`, or
+ * `*`. Every other repo stays on Anthropic. Ops goes first because it is the
+ * smallest stream of reviews and the one we watch most closely; the full evals on
+ * #690 put Bedrock level with Anthropic on average, with a few answers a run that
+ * need production's repair turn. Widening it, or emptying it to turn Bedrock off,
+ * is a change to this line and a deploy.
+ */
+export const DELEGATE_BEDROCK_REPOS = "thegoodparty/ops";
+
+/**
+ * The plain (non-secret) environment entries for the worker container.
  *
- * Both or neither: a role ARN without profiles, or the reverse, is a half
- * configuration the reviewer would fail on at runtime rather than at deploy.
+ * All or none: a role ARN without profiles, or the reverse, is a half
+ * configuration the reviewer would fail on at runtime rather than at deploy, and
+ * the repo list means nothing without both.
  */
 export const delegateBedrockEnvironment = (
   profiles: Record<string, string> = DELEGATE_BEDROCK_PROD_PROFILES,
+  repos: string = DELEGATE_BEDROCK_REPOS,
 ): { name: string; value: string }[] =>
   Object.keys(profiles).length === 0
     ? []
@@ -70,6 +83,10 @@ export const delegateBedrockEnvironment = (
         {
           name: "DELEGATE_BEDROCK_PROFILES",
           value: JSON.stringify(profiles),
+        },
+        {
+          name: "DELEGATE_BEDROCK_REPOS",
+          value: repos,
         },
       ];
 
