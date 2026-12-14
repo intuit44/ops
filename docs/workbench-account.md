@@ -540,8 +540,11 @@ Facts discovered during implementation go here as they are learned:
   code in the org reads it (see the note under step 18).
   **Retired 2026-12-14: the read grant is gone.** The `ReadBraveSearchKey`
   statement was removed from `workbenchAccess`, so this container now has no
-  reader and no grant pointing at it and nothing in the repository names it.
-  The secret **still exists** and its deletion is a separate manual step, done
+  reader, and no policy statement in the repository grants access to it. The
+  name survives only in docs and in the test that pins its absence, which is
+  deliberate rather than a leftover: the test needs the ARN to assert nothing
+  names it, and the docs are the record of the retirement. The secret **still
+  exists** and its deletion is a separate manual step, done
   out of band with an admin session after the grant change is applied -- its
   own container, not Pulumi's, and `WorkbenchAccess` cannot delete it. Until
   that deletion happens, the secret is unreadable by engineers rather than
