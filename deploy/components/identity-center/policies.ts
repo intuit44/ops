@@ -492,8 +492,8 @@ export const workbenchAccess: PolicyDocument = {
     // live, so a prompt-injected agent in an engineer's sandbox could still ask
     // for the secret by name and read it, even though no tool does. The scope
     // is one secret and one read, and it disappears with the statement.
-    // Recorded in `docs/workbench-account.md`, step 18 and the out-of-band
-    // resources list.
+    // Recorded in `docs/workbench-account.md`, step 18 and its list of
+    // out-of-band resources.
     {
       Sid: "ReadBraveSearchKey",
       Effect: "Allow",

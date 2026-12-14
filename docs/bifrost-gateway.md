@@ -738,7 +738,7 @@ third holds secret values:
    the admin credential and any virtual-key value declared in the file
    (`VK_*`) are secret values. Pulumi creates the secret containers and the
    read grants; the values are written out of band with the same procedure
-   `DELEGATE_SWARM` uses (`fill-secrets.sh` in this directory and
+   `DELEGATE_SWARM` uses (`deploy-workbench/bifrost/fill-secrets.sh` and
    `agent-swarm/fill-secrets.sh`). The older `gp-pi/brave-search` secret is
    the other example, but it is a leftover rather than a model to copy: nothing
    reads it since 2026-12-09, and it and its read grant are pending removal
