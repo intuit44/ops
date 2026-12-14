@@ -273,8 +273,9 @@ describe('agent-swarm inference residency', () => {
 
   it('gives no container an Anthropic key', () => {
     // There is no Anthropic consumer left in the swarm: every agent runs the
-    // Fireworks US router, and agent-swarm 2.13.0 readies a pi worker from
-    // FIREWORKS_API_KEY alone (upstream desplega-ai/agent-swarm#3096). An
+    // Fireworks US router, and agent-swarm readies a pi worker from
+    // FIREWORKS_API_KEY alone (upstream desplega-ai/agent-swarm#3096; true from
+    // 2.13.0 through the 2.19.3 pin). An
     // ANTHROPIC_API_KEY here would only let a task pin an Anthropic model and
     // bill ~9x. This asserts absence, so a re-add fails the suite rather than
     // waiting for the next deploy to reach the host.

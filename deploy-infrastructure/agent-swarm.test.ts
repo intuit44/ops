@@ -97,6 +97,9 @@ describe("delegate swarm host files", () => {
       ),
     );
     assert.ok(!compose.includes("delegate-swarm-worker:"));
+    // Nothing builds this image on the host any more, so a `never` policy left
+    // over from the patch build would fail the recreate instead of pulling it.
+    assert.match(compose, /pull_policy: missing/);
   });
 
   it("falls back to the pinned version on every image tag", () => {
