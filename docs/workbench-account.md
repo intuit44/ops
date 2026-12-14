@@ -399,8 +399,8 @@ shared one working tree, which the one-worktree-per-task rule now prevents.
          side only.
       2. No policy statement in the repository grants access to the secret
          once this lands. Docs and the pinning test still name it, which is the
-         point: the ARN is what the absence test checks for, and the docs are
-         the record of the retirement.
+         point: the absence test matches the name as a substring of `Resource`,
+         so it needs the literal, and the docs are the record of the retirement.
       3. **The secret itself is deleted out of band, afterwards, by hand.** It
          is not Pulumi-managed, so no apply can remove it, and no automation
          should: `WorkbenchAccess` holds no `DeleteSecret` and no write of any
