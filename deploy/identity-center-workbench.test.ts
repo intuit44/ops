@@ -62,10 +62,14 @@ const AGENTCORE_WEB_SEARCH = {
 
 describe("WorkbenchAccess", () => {
   // The set is the entire session for an engineer's sandbox, and the account is
-  // meant to hold Bedrock traffic and nothing worth reading. The Brave key the
-  // web search tool needs is the one exception, and it is deliberately the only
-  // secretsmanager or ssm permission in the document.
-  it("allows GetSecretValue on the gp-pi Brave secret and nothing else", () => {
+  // meant to hold Bedrock traffic and nothing worth reading. The Brave key is
+  // still the one exception: `gp-pi` stopped reading it on 2026-12-09, and no
+  // other code in the org reads this secret, but the grant has not been removed
+  // yet because deleting a live secret and dropping a live grant is a
+  // deliberate account-side change. It is deliberately the only secretsmanager
+  // or ssm permission in the document, and the assertions below are what make
+  // its removal a visible edit rather than a silent one.
+  it("allows GetSecretValue on the retired gp-pi Brave secret and nothing else", () => {
     const reads = composed.Statement.filter(
       (s) =>
         s.Effect === "Allow" &&
@@ -94,7 +98,8 @@ describe("WorkbenchAccess", () => {
 
   // The admin guardrails are prepended to every set, and none of them names
   // secretsmanager or ssm today. Asserted so that adding one later is a visible
-  // change here rather than a silent deny of the Brave read.
+  // change here rather than a silent deny of the Brave secret read that is
+  // still in the set pending its removal.
   it("does not deny the secret read through the admin guardrails", () => {
     const denies = composed.Statement.filter((s) => s.Effect === "Deny")
       .flatMap(actionsOf)
@@ -276,11 +281,13 @@ describe("WorkbenchAccess", () => {
     );
   });
 
-  // The Brave path is deliberately still whole: the migration retires the
-  // tool's use of the key, not the key, and other consumers read it. Asserted
-  // together with the search grant so a later edit that reads like "replace"
-  // fails here rather than as somebody else's AccessDenied.
-  it("keeps the Brave secret read alongside the search grant", () => {
+  // The Brave path is deliberately still whole: `gp-pi` stopped reading the key
+  // on 2026-12-09, and nothing else in the org reads this secret, but removing
+  // it is a separate account-side change (the secret and the grant go
+  // together) rather than part of the migration. Asserted together with the
+  // search grant so a later edit that reads like "replace" fails here rather
+  // than as somebody's AccessDenied.
+  it("keeps the retired Brave secret read alongside the search grant", () => {
     const brave = composed.Statement.find((s) => s.Sid === "ReadBraveSearchKey");
     assert.ok(brave, "the Brave secret read was removed with the search grant");
     assert.equal(brave.Effect, "Allow");

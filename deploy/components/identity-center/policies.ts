@@ -463,30 +463,37 @@ export const workbenchAccess: PolicyDocument = {
       ],
       Resource: "*",
     },
-    // Brave Search, for `gp-pi`'s always-on `web_search` tool. One secret and
-    // one read-only action, and the only secretsmanager or ssm permission this
-    // set has. The container reads it with the same SSO session that mints its
-    // gateway key, so there is no second credential to distribute.
+    // Brave Search, the residue of `gp-pi`'s old `web_search` tool. One secret
+    // and one read-only action, and the only secretsmanager or ssm permission
+    // this set has.
+    //
+    // `gp-pi` stopped reading this on 2026-12-09, when its `web_search` moved to
+    // the AgentCore tool below: `etc/pi/extensions/gp-websearch.ts` now calls
+    // that tool and reads no secret. Nothing else in the org reads this secret
+    // either. The org's actual Brave consumers are `omni` and `gp-seo`, each
+    // with its own `BRAVE_API_KEY` from its own deploy secret keys; neither
+    // reaches into this account. A whole-org search for the literal name
+    // `gp-pi/brave-search` finds only `gp-pi` and this repository.
+    //
+    // It is still here only because taking it away is a separate, deliberate,
+    // account-side change: it deletes a live secret and drops a live grant, so
+    // it is the engineer's decision rather than a side effect of the migration.
+    // When it is made, the two go together in one change -- the statement below
+    // and the secret it names -- because after that nothing in the account or
+    // the repo refers to the secret at all.
     //
     // The suffix is wildcarded rather than named because the secret is created
     // outside Pulumi, and the grant lives in a different stack from the secret,
-    // so there is no Output to read. That also survives a delete-and-recreate
-    // rotation. The name is a seam with `gp-websearch.ts` in the `gp-pi` repo:
-    // renaming it on either side without the other is an AccessDenied at the
-    // first search, not a load-time error. Recorded in
-    // `docs/workbench-account.md`.
+    // so there is no Output to read. That also survived a delete-and-recreate
+    // rotation in the Brave era. The wildcard covers the six random characters
+    // Secrets Manager appends to the name; the secret is `gp-pi/brave-search`.
     //
-    // Worth reading twice: this is the first thing in this account that is
-    // worth reading at all, which the account was designed not to hold. It is
-    // shared by every engineer's sandbox, so a prompt-injected agent can take
-    // it. The scope is one secret and one read; the key is
-    // revocable in Brave, and it is dedicated to `gp-pi` rather than the key
-    // the product uses.
-    //
-    // Kept, deliberately, after the tool's move to AgentCore web search below.
-    // `gp-pi` is not the only consumer of this key, so retiring the tool's use
-    // of it does not retire the key, and the migration is additive in both
-    // directions: this read stays whatever the tool ends up calling.
+    // While it is applied, the residual risk is real but small: the grant is
+    // live, so a prompt-injected agent in an engineer's sandbox could still ask
+    // for the secret by name and read it, even though no tool does. The scope
+    // is one secret and one read, and it disappears with the statement.
+    // Recorded in `docs/workbench-account.md`, step 18 and the out-of-band
+    // resources list.
     {
       Sid: "ReadBraveSearchKey",
       Effect: "Allow",
