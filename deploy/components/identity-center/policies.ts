@@ -463,41 +463,22 @@ export const workbenchAccess: PolicyDocument = {
       ],
       Resource: "*",
     },
-    // Brave Search, for `gp-pi`'s always-on `web_search` tool. One secret and
-    // one read-only action, and the only secretsmanager or ssm permission this
-    // set has. The container reads it with the same SSO session that mints its
-    // gateway key, so there is no second credential to distribute.
+    // The set holds no secretsmanager or ssm permission at all, and that is the
+    // invariant rather than an accident of the list. It used to carry one
+    // `secretsmanager:GetSecretValue` on `gp-pi/brave-search`, the residue of
+    // `gp-pi`'s old `web_search` tool. That was retired on 2026-12-14: `gp-pi`
+    // stopped reading the secret on 2026-12-09 when its `web_search` moved to
+    // the AgentCore tool below, nothing else in the org read it, and the
+    // statement went with it (`docs/workbench-account.md`, step 18). The secret
+    // container itself is deleted out of band, separately from this change.
     //
-    // The suffix is wildcarded rather than named because the secret is created
-    // outside Pulumi, and the grant lives in a different stack from the secret,
-    // so there is no Output to read. That also survives a delete-and-recreate
-    // rotation. The name is a seam with `gp-websearch.ts` in the `gp-pi` repo:
-    // renaming it on either side without the other is an AccessDenied at the
-    // first search, not a load-time error. Recorded in
-    // `docs/workbench-account.md`.
+    // `deploy/identity-center-workbench.test.ts` pins the absence, so an edit
+    // that reintroduces a secret read has to do so visibly.
     //
-    // Worth reading twice: this is the first thing in this account that is
-    // worth reading at all, which the account was designed not to hold. It is
-    // shared by every engineer's sandbox, so a prompt-injected agent can take
-    // it. The scope is one secret and one read; the key is
-    // revocable in Brave, and it is dedicated to `gp-pi` rather than the key
-    // the product uses.
-    //
-    // Kept, deliberately, after the tool's move to AgentCore web search below.
-    // `gp-pi` is not the only consumer of this key, so retiring the tool's use
-    // of it does not retire the key, and the migration is additive in both
-    // directions: this read stays whatever the tool ends up calling.
-    {
-      Sid: "ReadBraveSearchKey",
-      Effect: "Allow",
-      Action: ["secretsmanager:GetSecretValue"],
-      Resource: `arn:aws:secretsmanager:us-west-2:${WORKBENCH_ACCOUNT_ID}:secret:gp-pi/brave-search-??????`,
-    },
     // The AWS-managed AgentCore web search tool, which `gp-pi`'s `web_search`
-    // tool moves onto from Brave. A search on that tool is a service call, so
-    // the secret read above does not cover it, and it is a Bedrock-family
-    // service, so it needs naming here rather than falling out of the catalog
-    // reads.
+    // tool moved onto from Brave. A search on that tool is a service call
+    // rather than a secret read, and it is a Bedrock-family service, so it
+    // needs naming here rather than falling out of the catalog reads.
     //
     // Not a model invoke, and `DenyDirectBedrockInvoke` above does not reach
     // it: that Deny names the five foundation-model invoke actions. This is one
@@ -505,9 +486,9 @@ export const workbenchAccess: PolicyDocument = {
     // in the set; `agentCoreWebSearch` carries why the ARN's account field is
     // the literal `aws` and why the grant is not a wildcard over the service.
     //
-    // Additive rather than a replacement. `ReadBraveSearchKey` stays: the
-    // migration retires the tool's use of that key, not the key itself, and
-    // nothing about this grant depends on the Brave path disappearing.
+    // Additive when it landed, and now the only thing the Brave migration left
+    // in this set: the secret read it was added alongside was retired on
+    // 2026-12-14, and nothing about this grant depended on that path existing.
     agentCoreWebSearch,
     // The Bifrost virtual-key mint function, and only the Function URL path to
     // it. Step 4 of `docs/bifrost-virtual-keys.md`, and the one statement in
