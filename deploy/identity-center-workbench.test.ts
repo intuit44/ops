@@ -62,45 +62,37 @@ const AGENTCORE_WEB_SEARCH = {
 
 describe("WorkbenchAccess", () => {
   // The set is the entire session for an engineer's sandbox, and the account is
-  // meant to hold Bedrock traffic and nothing worth reading. The Brave key is
-  // still the one exception: `gp-pi` stopped reading it on 2026-12-09, and no
-  // other code in the org reads this secret, but the grant has not been removed
-  // yet because deleting a live secret and dropping a live grant is a
-  // deliberate account-side change. It is deliberately the only secretsmanager
-  // or ssm permission in the document, and the assertions below are what make
-  // its removal a visible edit rather than a silent one.
-  it("allows GetSecretValue on the retired gp-pi Brave secret and nothing else", () => {
-    const reads = composed.Statement.filter(
-      (s) =>
-        s.Effect === "Allow" &&
-        actionsOf(s).includes("secretsmanager:GetSecretValue")
-    );
+  // meant to hold Bedrock traffic and nothing worth reading. It holds no
+  // secretsmanager or ssm permission at all: the one it used to carry, a
+  // `GetSecretValue` on `gp-pi/brave-search`, was retired on 2026-12-14 once
+  // `gp-pi` (2026-12-09) and then the rest of the org had no reader left. The
+  // assertions below pin that absence, so a future edit that reintroduces a
+  // secret read fails here rather than shipping quietly; the secret container
+  // itself is deleted out of band and is not this policy's business.
+  it("allows no secretsmanager or ssm action at all", () => {
+    const allows = composed.Statement.filter((s) => s.Effect === "Allow")
+      .flatMap(actionsOf)
+      .filter((a) => /^(secretsmanager|ssm):/.test(a));
 
-    assert.equal(reads.length, 1);
-    assert.deepEqual(actionsOf(reads[0]), ["secretsmanager:GetSecretValue"]);
-    assert.equal(
-      reads[0].Resource,
-      `arn:aws:secretsmanager:us-west-2:${WORKBENCH_ACCOUNT_ID}:secret:gp-pi/brave-search-??????`
-    );
+    assert.deepEqual(allows, []);
   });
 
-  it("grants no other secretsmanager or ssm action", () => {
-    const others = composed.Statement.filter((s) => s.Effect === "Allow")
-      .flatMap(actionsOf)
-      .filter(
-        (a) =>
-          /^(secretsmanager|ssm):/.test(a) &&
-          a !== "secretsmanager:GetSecretValue"
-      );
+  it("does not name the retired gp-pi Brave secret anywhere", () => {
+    // The literal, not the Sid: a statement that renamed itself but kept the
+    // ARN would still be a read of the secret.
+    const naming = composed.Statement.filter((s) =>
+      asList(s.Resource).some((r) => r.includes("gp-pi/brave-search"))
+    );
 
-    assert.deepEqual(others, []);
+    assert.deepEqual(naming, []);
   });
 
   // The admin guardrails are prepended to every set, and none of them names
   // secretsmanager or ssm today. Asserted so that adding one later is a visible
-  // change here rather than a silent deny of the Brave secret read that is
-  // still in the set pending its removal.
-  it("does not deny the secret read through the admin guardrails", () => {
+  // change here rather than a silent deny of a secret read that no longer
+  // exists, and so the two halves of "no ssm or secretsmanager in this set"
+  // are pinned in the same place.
+  it("does not deny with secretsmanager or ssm through the admin guardrails", () => {
     const denies = composed.Statement.filter((s) => s.Effect === "Deny")
       .flatMap(actionsOf)
       .filter((a) => /^(secretsmanager|ssm):/.test(a));
@@ -281,17 +273,16 @@ describe("WorkbenchAccess", () => {
     );
   });
 
-  // The Brave path is deliberately still whole: `gp-pi` stopped reading the key
-  // on 2026-12-09, and nothing else in the org reads this secret, but removing
-  // it is a separate account-side change (the secret and the grant go
-  // together) rather than part of the migration. Asserted together with the
-  // search grant so a later edit that reads like "replace" fails here rather
-  // than as somebody's AccessDenied.
-  it("keeps the retired Brave secret read alongside the search grant", () => {
+  // The Brave path is gone: `gp-pi` stopped reading the key on 2026-12-09, and
+  // by 2026-12-14 nothing else in the org read the secret either, so the
+  // statement was retired rather than kept. This is the inverted form of the
+  // assertion that used to require it, kept in the same place and next to the
+  // search grant so a later edit that reads like "restore" fails here rather
+  // than as an over-broad grant nobody notices. The secret container itself is
+  // deleted out of band, separately; the policy is done when this passes.
+  it("no longer grants the retired Brave secret read beside the search grant", () => {
     const brave = composed.Statement.find((s) => s.Sid === "ReadBraveSearchKey");
-    assert.ok(brave, "the Brave secret read was removed with the search grant");
-    assert.equal(brave.Effect, "Allow");
-    assert.deepEqual(actionsOf(brave), ["secretsmanager:GetSecretValue"]);
+    assert.equal(brave, undefined, "the Brave secret read is back");
     assert.ok(
       composed.Statement.some((s) => s.Sid === "AgentCoreWebSearch"),
       "the search grant is missing"

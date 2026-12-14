@@ -240,7 +240,7 @@ Cited so the next session can check them rather than trust this document:
 | Identity Center `WorkbenchAccess`/`Engineers`, `AdministratorAccess`/`Admins` | `deploy/components/identity-center.ts`, `docs/workbench-account.md` |
 | Virtual-key admin routes and their search semantics at the pinned tag | `transports/bifrost-http/handlers/governance.go`, `framework/configstore/rdb.go`; the facts are collected in `docs/bifrost-virtual-keys.md` |
 | An engineer's container identity is `assumed-role/AWSReservedSSO_WorkbenchAccess_<hash>/<email>` | `aws sts get-caller-identity` in the container; `docs/bifrost-virtual-keys.md` |
-| Secrets live in Secrets Manager, written out of band | `docs/workbench-account.md` (`gp-pi/brave-search`, a leftover with no reader left), `deploy-infrastructure/agent-swarm.ts` (`DELEGATE_SWARM`) |
+| Secrets live in Secrets Manager, written out of band | `docs/workbench-account.md` (`gp-pi/brave-search`, a leftover with no reader and, since 2026-12-14, no grant either), `deploy-infrastructure/agent-swarm.ts` (`DELEGATE_SWARM`) |
 | Delegated DNS subzone pattern | `deploy-infrastructure/dns.ts`, `deploy/components/infra-zone-delegation.ts` |
 | Delegate image push to ECR | `.github/workflows/deploy.yml` (`delegate-worker`) |
 
@@ -741,9 +741,11 @@ third holds secret values:
    `DELEGATE_SWARM` uses (`deploy-workbench/bifrost/fill-secrets.sh` and
    `agent-swarm/fill-secrets.sh`). The older `gp-pi/brave-search` secret is
    the other example, but it is a leftover rather than a model to copy: nothing
-   reads it since 2026-12-09, and it and its read grant are pending removal
-   together (`docs/workbench-account.md`, step 18). Nothing secret is committed,
-   and nothing secret appears in this document. A **per-person** key does not
+   has read it since 2026-12-09, and its read grant was retired on 2026-12-14
+   (`docs/workbench-account.md`, step 18), leaving the unread container awaiting
+   its own out-of-band deletion. There is no grant left in this repository to
+   point at it. Nothing secret is committed, and nothing secret appears in this
+   document. A **per-person** key does not
    use this layer at all: it is created through the admin API and its value
    lives in Bifrost, which returns it, so there is no secret for anyone to
    write ([`bifrost-virtual-keys.md`](./bifrost-virtual-keys.md)).
@@ -1045,10 +1047,13 @@ What an engineer keeps:
   2026-12-14:** the `gp-pi` half of the migration is no longer a draft PR, it
   landed on 2026-12-09 and this grant applied with it (ops #667), so the tool
   reads no secret and calls AgentCore directly. The Brave secret and its read
-  grant are still in `workbenchAccess`, but nothing reads the secret: `gp-pi`
-  stopped on 2026-12-09, and the org's other Brave consumers (`omni`, `gp-seo`)
-  each carry their own `BRAVE_API_KEY` and never read this one. The pair is
-  removable together, pending an explicit decision.
+  grant stayed in `workbenchAccess` as an additive step, but nothing read the
+  secret: `gp-pi` stopped on 2026-12-09, and the org's other Brave consumers
+  (`omni`, `gp-seo`) each carry their own `BRAVE_API_KEY` and never read this
+  one. **The read grant has since been retired** (2026-12-14), so what an
+  engineer keeps here is the search grant and nothing secret: the last secret
+  read in `workbenchAccess` is gone, and the unread secret container is being
+  deleted out of band.
 
 Break-glass is deliberately unaffected. `AdministratorAccess` in this account
 still invokes anything, and that is the recovery path rather than a gap: the

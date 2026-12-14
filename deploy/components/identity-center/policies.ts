@@ -463,48 +463,22 @@ export const workbenchAccess: PolicyDocument = {
       ],
       Resource: "*",
     },
-    // Brave Search, the residue of `gp-pi`'s old `web_search` tool. One secret
-    // and one read-only action, and the only secretsmanager or ssm permission
-    // this set has.
+    // The set holds no secretsmanager or ssm permission at all, and that is the
+    // invariant rather than an accident of the list. It used to carry one
+    // `secretsmanager:GetSecretValue` on `gp-pi/brave-search`, the residue of
+    // `gp-pi`'s old `web_search` tool. That was retired on 2026-12-14: `gp-pi`
+    // stopped reading the secret on 2026-12-09 when its `web_search` moved to
+    // the AgentCore tool below, nothing else in the org read it, and the
+    // statement went with it (`docs/workbench-account.md`, step 18). The secret
+    // container itself is deleted out of band, separately from this change.
     //
-    // `gp-pi` stopped reading this on 2026-12-09, when its `web_search` moved to
-    // the AgentCore tool below: `etc/pi/extensions/gp-websearch.ts` now calls
-    // that tool and reads no secret. Nothing else in the org reads this secret
-    // either. The org's actual Brave consumers are `omni` and `gp-seo`, each
-    // with its own `BRAVE_API_KEY` from its own deploy secret keys; neither
-    // reaches into this account. A whole-org search for the literal name
-    // `gp-pi/brave-search` finds only `gp-pi` and this repository.
+    // `deploy/identity-center-workbench.test.ts` pins the absence, so an edit
+    // that reintroduces a secret read has to do so visibly.
     //
-    // It is still here only because taking it away is a separate, deliberate,
-    // account-side change: it deletes a live secret and drops a live grant, so
-    // it is the engineer's decision rather than a side effect of the migration.
-    // When it is made, the two go together in one change -- the statement below
-    // and the secret it names -- because after that nothing in the account or
-    // the repo refers to the secret at all.
-    //
-    // The suffix is wildcarded rather than named because the secret is created
-    // outside Pulumi, and the grant lives in a different stack from the secret,
-    // so there is no Output to read. That also survived a delete-and-recreate
-    // rotation in the Brave era. The wildcard covers the six random characters
-    // Secrets Manager appends to the name; the secret is `gp-pi/brave-search`.
-    //
-    // While it is applied, the residual risk is real but small: the grant is
-    // live, so a prompt-injected agent in an engineer's sandbox could still ask
-    // for the secret by name and read it, even though no tool does. The scope
-    // is one secret and one read, and it disappears with the statement.
-    // Recorded in `docs/workbench-account.md`, step 18 and its list of
-    // out-of-band resources.
-    {
-      Sid: "ReadBraveSearchKey",
-      Effect: "Allow",
-      Action: ["secretsmanager:GetSecretValue"],
-      Resource: `arn:aws:secretsmanager:us-west-2:${WORKBENCH_ACCOUNT_ID}:secret:gp-pi/brave-search-??????`,
-    },
     // The AWS-managed AgentCore web search tool, which `gp-pi`'s `web_search`
-    // tool moves onto from Brave. A search on that tool is a service call, so
-    // the secret read above does not cover it, and it is a Bedrock-family
-    // service, so it needs naming here rather than falling out of the catalog
-    // reads.
+    // tool moved onto from Brave. A search on that tool is a service call
+    // rather than a secret read, and it is a Bedrock-family service, so it
+    // needs naming here rather than falling out of the catalog reads.
     //
     // Not a model invoke, and `DenyDirectBedrockInvoke` above does not reach
     // it: that Deny names the five foundation-model invoke actions. This is one
@@ -512,9 +486,9 @@ export const workbenchAccess: PolicyDocument = {
     // in the set; `agentCoreWebSearch` carries why the ARN's account field is
     // the literal `aws` and why the grant is not a wildcard over the service.
     //
-    // Additive rather than a replacement. `ReadBraveSearchKey` stays: the
-    // migration retires the tool's use of that key, not the key itself, and
-    // nothing about this grant depends on the Brave path disappearing.
+    // Additive when it landed, and now the only thing the Brave migration left
+    // in this set: the secret read it was added alongside was retired on
+    // 2026-12-14, and nothing about this grant depended on that path existing.
     agentCoreWebSearch,
     // The Bifrost virtual-key mint function, and only the Function URL path to
     // it. Step 4 of `docs/bifrost-virtual-keys.md`, and the one statement in

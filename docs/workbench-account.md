@@ -368,15 +368,45 @@ shared one working tree, which the one-worktree-per-task rule now prevents.
       for the literal name `gp-pi/brave-search` finds only `gp-pi` and this
       repository. What kept the grant alive here was the claim that other
       consumers read this key, and that claim was false. The statement and the
-      secret are therefore both removable, but they are removed together in one
-      deliberate change, because deleting a live secret and dropping a live
-      grant is the engineer's decision rather than a side effect of the
-      migration. Until then the grant is live, so an injected agent in a
-      sandbox could still read the secret by name, which is why the statement's
-      comment in `policies.ts` says so.
+      secret are therefore both removable, and removing them is the engineer's
+      decision rather than a side effect of the migration. Until then the grant
+      was live, so an injected agent in a sandbox could still read the secret by
+      name, which is why the statement's comment in `policies.ts` said so until
+      the retirement recorded next.
+
+      **Retired 2026-12-14: the grant is gone from `workbenchAccess`.** The
+      `ReadBraveSearchKey` statement was removed from
+      `deploy/components/identity-center/policies.ts`, in the same round as the
+      correction above so the premise and the action land together. The set now
+      holds no `secretsmanager` or `ssm` permission at all, which
+      `deploy/identity-center-workbench.test.ts` pins by asserting the absence
+      (the two tests that used to require the statement now require that it is
+      not there, and that no statement names the secret's ARN). The
+      `AgentCoreWebSearch` statement beside it is untouched: that is the live
+      path.
+
+      The retirement is ordered on purpose. Removing a grant before the secret
+      is the safe direction: the reverse leaves a readable secret with no grant
+      pointing at it, which reads as done in both places while nothing is.
+      Three parts, and only the first two are in this repository:
+
+      1. Merge and apply this change. Until the apply, the grant is still live
+         for any sandbox already running, so a prompt-injected agent can still
+         read the secret by name. The code change closes that from the code
+         side only.
+      2. Nothing else in the repository refers to the secret once this lands.
+      3. **The secret itself is deleted out of band, afterwards, by hand.** It
+         is not Pulumi-managed, so no apply can remove it, and no automation
+         should: `WorkbenchAccess` holds no `DeleteSecret` and no write of any
+         kind, so this needs an admin session (`/breakglass`, see
+         [`docs/sheriff.md`](./sheriff.md)) and a human's decision. That step is
+         deliberately not part of the grant's removal and is still outstanding
+         as of this entry.
 
       Done when the grant has applied and a `WorkbenchAccess` session can read
-      the secret and return a search result.
+      the secret and return a search result. (The criterion the original grant
+      was accepted against; superseded by the retirement above, and kept as the
+      record of what this step was for.)
 
 Facts discovered during implementation go here as they are learned:
 
@@ -495,17 +525,22 @@ Facts discovered during implementation go here as they are learned:
 - Brave search secret for `gp-pi`: `gp-pi/brave-search` in the workbench
   account, a flat JSON object with one key, `BRAVE_API_KEY`. Created out of
   band on 2026-10-01 rather than in Pulumi, so the grant in `workbenchAccess`
-  names the ARN with a `-??????` suffix wildcard instead of a Pulumi Output.
+  named the ARN with a `-??????` suffix wildcard instead of a Pulumi Output.
   The name was a seam with `etc/pi/extensions/gp-websearch.ts` in the `gp-pi`
   repo while that extension read it; renaming it on either side without the
   other was an AccessDenied at the first search.
   **Corrected 2026-12-14: nothing reads this secret any more.** `gp-pi` stopped
   reading it on 2026-12-09 with the AgentCore migration below, and no other
-  code in the org reads it (see the note under step 18). The secret is live and
-  its read grant is still in `workbenchAccess`, so the pair is removable
-  together, once, on an explicit decision; deleting the secret without
-  removing the grant, or the reverse, is the half that leaves a broken or an
-  over-broad grant behind.
+  code in the org reads it (see the note under step 18).
+  **Retired 2026-12-14: the read grant is gone.** The `ReadBraveSearchKey`
+  statement was removed from `workbenchAccess`, so this container now has no
+  reader and no grant pointing at it and nothing in the repository names it.
+  The secret **still exists** and its deletion is a separate manual step, done
+  out of band with an admin session after the grant change is applied -- its
+  own container, not Pulumi's, and `WorkbenchAccess` cannot delete it. Until
+  that deletion happens, the secret is unreadable by engineers rather than
+  gone, which is why "the grant is retired" and "the secret is deleted" are
+  recorded as two facts and not one.
 - **AgentCore web search, which `gp-pi`'s `web_search` tool moved to from
   Brave (2026-12-09).** The tool is an AWS-owned managed resource, so its ARN is
   `arn:aws:bedrock-agentcore:us-west-2:aws:tool/web-search.v1` with the literal
@@ -515,11 +550,11 @@ Facts discovered during implementation go here as they are learned:
   apply. The grant is one action, `bedrock-agentcore:InvokeWebSearch`, on that
   one ARN, in `workbenchAccess` and in `EngineerAccess` through the shared
   `agentCoreWebSearch` statement. The Brave secret and its read grant stayed in
-  that change as an additive step. They are still there now only because
-  removing them is a separate, deliberate, account-side change: the note under
-  step 18 (corrected 2026-12-14) records that `gp-pi` and the rest of the org
-  stopped reading the secret, so the pair is removable together. See "Brave
-  search secret for `gp-pi`" above.
+  that change as an additive step. The read grant has since been retired
+  (2026-12-14, step 18): `gp-pi` and then the rest of the org stopped reading
+  the secret, so what remains of the Brave path is the unread secret container
+  awaiting its own out-of-band deletion and, in this policy set, nothing at all.
+  See "Brave search secret for `gp-pi`" above.
 - Workbench account assignments, both created 2026-09-22 12:55 UTC:
   `Engineers` (`383193a0-7001-70d9-a321-ffe6d8af7378`) to `WorkbenchAccess`,
   and `Admins` (`88c1b330-a001-707a-06ca-94e289013bf5`) to

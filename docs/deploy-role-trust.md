@@ -733,13 +733,14 @@ before the Omni grant. The boundary does not grant permission by itself.
 half of the migration and shipped first, because the `gp-pi` change needs the
 grant applied before its tool can call anything; it landed 2026-12-09, in ops
 #667, and the `gp-pi` half followed. The Brave secret and its read grant stayed
-in that change as an additive step, and they are still in `workbenchAccess`,
-but **corrected 2026-12-14:** nothing reads that secret. `gp-pi` stopped on
-2026-12-09, and the org's other Brave consumers (`omni`, `gp-seo`) each carry
-their own `BRAVE_API_KEY` from their own deploy secret keys rather than reading
-the workbench account's, so the grant is not kept by a real consumer. It and
-the secret are removable together, on an explicit decision (step 18 of
-`docs/workbench-account.md`). All four principals
+in that change as an additive step; **corrected 2026-12-14:** nothing read that
+secret. `gp-pi` stopped on 2026-12-09, and the org's other Brave consumers
+(`omni`, `gp-seo`) each carry their own `BRAVE_API_KEY` from their own deploy
+secret keys rather than reading the workbench account's, so the grant was not
+kept by a real consumer. **Retired 2026-12-14:** the `ReadBraveSearchKey`
+statement is gone from `workbenchAccess`, which now holds no secret read at all,
+so the search grant above is the only thing this set carries for search (step 18
+of `docs/workbench-account.md`). All four principals
 share the one `agentCoreWebSearch` statement in
 `deploy/components/identity-center/policies.ts`, so they cannot drift apart,
 and each set's own test pins the shape.
