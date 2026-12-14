@@ -76,10 +76,14 @@ describe("WorkbenchAccess", () => {
   // wildcard or any `Not*` in an Allow fails outright, which is stricter than
   // this set needs today and is the point, because the set is allow-listed and
   // a wildcard would be a rewrite of its character rather than an addition.
+  //
+  // The `i` flag is not decoration. AWS treats IAM action names as
+  // case-insensitive, so `SecretsManager:GetSecretValue` is the same grant as
+  // the lowercase form and would pass every case-sensitive filter here.
   it("allows no secretsmanager or ssm action at all", () => {
     const allows = composed.Statement.filter((s) => s.Effect === "Allow")
       .flatMap(actionsOf)
-      .filter((a) => /^(secretsmanager|ssm):/.test(a));
+      .filter((a) => /^(secretsmanager|ssm):/i.test(a));
 
     assert.deepEqual(allows, []);
   });
@@ -90,7 +94,7 @@ describe("WorkbenchAccess", () => {
         (s) =>
           // `Action: "*"` or a service-wide `secretsmanager:*`.
           actionsOf(s).includes("*") ||
-          actionsOf(s).some((a) => /^(secretsmanager|ssm):\*$/.test(a)) ||
+          actionsOf(s).some((a) => /^(secretsmanager|ssm):\*$/i.test(a)) ||
           // `NotAction`/`NotResource` allow every action or resource except
           // the ones named, so an allow under either reaches the secret
           // without naming it.
@@ -120,7 +124,7 @@ describe("WorkbenchAccess", () => {
   it("does not deny with secretsmanager or ssm through the admin guardrails", () => {
     const denies = composed.Statement.filter((s) => s.Effect === "Deny")
       .flatMap(actionsOf)
-      .filter((a) => /^(secretsmanager|ssm):/.test(a));
+      .filter((a) => /^(secretsmanager|ssm):/i.test(a));
 
     assert.deepEqual(denies, []);
   });

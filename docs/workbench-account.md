@@ -389,8 +389,14 @@ shared one working tree, which the one-worktree-per-task rule now prevents.
       path.
 
       The retirement is ordered on purpose. Removing a grant before the secret
-      is the safe direction: the reverse leaves a readable secret with no grant
-      pointing at it, which reads as done in both places while nothing is.
+      is the safe direction: it leaves a secret that still exists and that
+      nobody can read, which is a state the out-of-band deletion can finish at
+      leisure. The reverse -- deleting the secret while the grant is applied --
+      leaves a live grant with nothing to point at, and because it matches the
+      name by a `-??????` wildcard, any secret later recreated under
+      `gp-pi/brave-search` would be readable from every sandbox the moment it
+      existed. That is the failure the order avoids, and it is why the grant
+      goes first rather than the pair going together.
       Three parts, and only the first two are in this repository:
 
       1. Merge and apply this change. Until the apply, the grant is still live
