@@ -69,12 +69,37 @@ describe("WorkbenchAccess", () => {
   // assertions below pin that absence, so a future edit that reintroduces a
   // secret read fails here rather than shipping quietly; the secret container
   // itself is deleted out of band and is not this policy's business.
+  //
+  // The first test matches the service prefix on an explicit action, so it
+  // cannot see a `*`, an `Action: "secretsmanager:*"` written some other way,
+  // or a `NotAction` that allows by omission. The other two close those: a
+  // wildcard or any `Not*` in an Allow fails outright, which is stricter than
+  // this set needs today and is the point, because the set is allow-listed and
+  // a wildcard would be a rewrite of its character rather than an addition.
   it("allows no secretsmanager or ssm action at all", () => {
     const allows = composed.Statement.filter((s) => s.Effect === "Allow")
       .flatMap(actionsOf)
       .filter((a) => /^(secretsmanager|ssm):/.test(a));
 
     assert.deepEqual(allows, []);
+  });
+
+  it("hides no secret read behind a wildcard or a NotAction", () => {
+    const escapes = composed.Statement.filter((s) => s.Effect === "Allow")
+      .filter(
+        (s) =>
+          // `Action: "*"` or a service-wide `secretsmanager:*`.
+          actionsOf(s).includes("*") ||
+          actionsOf(s).some((a) => /^(secretsmanager|ssm):\*$/.test(a)) ||
+          // `NotAction`/`NotResource` allow every action or resource except
+          // the ones named, so an allow under either reaches the secret
+          // without naming it.
+          s.NotAction !== undefined ||
+          s.NotResource !== undefined
+      )
+      .map((s) => s.Sid);
+
+    assert.deepEqual(escapes, []);
   });
 
   it("does not name the retired gp-pi Brave secret anywhere", () => {

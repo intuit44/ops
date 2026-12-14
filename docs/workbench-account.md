@@ -337,15 +337,18 @@ shared one working tree, which the one-worktree-per-task rule now prevents.
       modality is disabled.)
 
 - [ ] 18. Grant `WorkbenchAccess` read on the Brave search secret: doing
-      (2026-10-01, pi-brave). `gp-pi` gained an always-on `web_search` tool,
-      and its key goes here because the container already holds a
-      `WorkbenchAccess` SSO session and can read the secret with the same
+      (2026-10-01, pi-brave), **superseded 2026-12-14 -- the grant is gone; see
+      the retirement note below.** What follows is the history of the action
+      and its reasoning, kept because it is why the account was allowed a
+      readable secret at all. `gp-pi` gained an always-on `web_search` tool,
+      and its key went here because the container already holds a
+      `WorkbenchAccess` SSO session and could read the secret with the same
       credentials it mints its gateway key with. (It used to be the same
       credentials it invoked Bedrock with; `WorkbenchAccess` holds no Bedrock
-      invoke any more, which changes nothing about this grant.) The secret is
+      invoke any more, which changed nothing about this grant.) The secret was
       `gp-pi/brave-search`,
       one JSON key `BRAVE_API_KEY`, created out of band by jeff on 2026-10-01.
-      The grant is a single statement in `workbenchAccess`, on that secret's
+      The grant was a single statement in `workbenchAccess`, on that secret's
       ARN and nothing else, held there by
       `deploy/identity-center-workbench.test.ts`.
 
@@ -394,7 +397,10 @@ shared one working tree, which the one-worktree-per-task rule now prevents.
          for any sandbox already running, so a prompt-injected agent can still
          read the secret by name. The code change closes that from the code
          side only.
-      2. Nothing else in the repository refers to the secret once this lands.
+      2. No policy statement in the repository grants access to the secret
+         once this lands. Docs and the pinning test still name it, which is the
+         point: the ARN is what the absence test checks for, and the docs are
+         the record of the retirement.
       3. **The secret itself is deleted out of band, afterwards, by hand.** It
          is not Pulumi-managed, so no apply can remove it, and no automation
          should: `WorkbenchAccess` holds no `DeleteSecret` and no write of any
