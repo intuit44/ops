@@ -170,8 +170,16 @@ to hand to **anyone with push access, unreviewed**. Concretely:
   other than the state passphrase.
 - No writes, anywhere, including the state bucket (subject to the lock check
   below).
-- State access for exactly the `ops`, `org` and `workbench` projects, never
-  bucket-wide.
+- State access for exactly the `ops`, `org`, `workbench`, `infrastructure` and
+  `azure` projects, never bucket-wide. The list has widened twice since this
+  document merged, once per project and each in the plan that owns it:
+  `infrastructure` in step 11 of
+  [`infrastructure-account.md`](./infrastructure-account.md), and `azure` in
+  step 8 of [`foundry-backup-provider.md`](./foundry-backup-provider.md). The
+  `azure` read is granted in its own PR, one ahead of the `pulumi-preview.yml`
+  change that will use it, because the ordering rule above requires the grant to
+  be applied first. Step 4's table below remains the record of what the role
+  started with.
 - **Not** the AWS-managed `ReadOnlyAccess` policy. It carries broad `s3:Get*`
   and `ssm:Get*` (verify against the current policy document when step 4 is
   claimed), which would read every project's state in `goodparty-iac-state`

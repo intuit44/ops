@@ -1216,11 +1216,15 @@ export const githubActionsAzureDeploy: PolicyDocument = {
 };
 
 /**
- * The whole grant for the PR preview role. Read-only, and only the four
- * projects a PR can preview. The one exception is `sts:AssumeRole`, on the
- * workbench and infrastructure preview roles, which is how a preview reaches
- * those accounts without the admin apply role; each role it reaches holds no
- * permissions.
+ * The whole grant for the PR preview role. Read-only, and only the five
+ * projects it can read state for. Four of them the workflow previews today;
+ * `azure` is read one PR ahead of the `pulumi-preview.yml` matrix entry that
+ * will use it, because a grant has to be merged and applied before the
+ * workflow that assumes it ("Apply ordering between workflows",
+ * `docs/workbench-account.md`) and the two cannot land together. The one
+ * exception to read-only is `sts:AssumeRole`, on the workbench and
+ * infrastructure preview roles, which is how a preview reaches those accounts
+ * without the admin apply role; each role it reaches holds no permissions.
  *
  * Widened only by observed failures. `ecs:DescribeTaskDefinition` cannot be
  * resource-scoped; it exists so preview mode can resolve the currently
@@ -1236,6 +1240,7 @@ export const githubActionsPulumiPreview: PolicyDocument = {
       "org",
       "workbench",
       "infrastructure",
+      "azure",
     ]),
     {
       Sid: "RuntimeSecretMetadata",

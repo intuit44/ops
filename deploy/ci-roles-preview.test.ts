@@ -67,11 +67,12 @@ describe("githubActionsPulumiPreview", () => {
     assert.equal(actions().includes("secretsmanager:GetSecretValue"), false);
   });
 
-  it("scopes state objects to ops, org, workbench and infrastructure, and nothing else", () => {
+  it("scopes state objects to ops, org, workbench, infrastructure and azure, and nothing else", () => {
     const stacks = resources()
       .filter((r) => r.includes("/.pulumi/stacks/"))
       .sort();
     assert.deepEqual(stacks, [
+      "arn:aws:s3:::goodparty-iac-state/.pulumi/stacks/azure/*",
       "arn:aws:s3:::goodparty-iac-state/.pulumi/stacks/infrastructure/*",
       "arn:aws:s3:::goodparty-iac-state/.pulumi/stacks/ops/*",
       "arn:aws:s3:::goodparty-iac-state/.pulumi/stacks/org/*",
