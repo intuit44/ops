@@ -163,10 +163,6 @@ const runtime = createRuntimeIdentity({
   // to the account, and `account.id` is already an Output this stack has.
   accountId: foundry.account.id,
   appDisplayName: runtimeAppName,
-  // The same config value the role-assignment alert filters on, so preview
-  // and apply declare the same owner on both directory objects instead of the
-  // preview's own read-only principal showing up as an owner diff.
-  deployServicePrincipalObjectId,
 });
 
 /**

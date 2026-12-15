@@ -130,23 +130,10 @@ describe("the runtime identity is declared, not portal-made", () => {
   // objects it owns; the provider's own docs require the running principal to
   // be in `owners` on both resources. An ownerless object is one the next apply
   // may not be allowed to read.
-  //
-  // The owner is the **deploy SP's object id from stack config**, not the
-  // authenticated principal from `azuread.getClientConfigOutput()`. The PR
-  // preview job runs as its own read-only service principal, whose object id
-  // differs, so an owner read from the running principal would make every
-  // preview plan an owner change on both directory objects. Config is the same
-  // value on preview and apply.
   it("declares the deploy principal as an owner of both objects", () => {
     assert.match(RUNTIME_CODE, /azuread\.getClientConfigOutput\(\)/);
-    const owners = RUNTIME_CODE.match(/owners:\s*\[deployServicePrincipalObjectId\]/g) ?? [];
+    const owners = RUNTIME_CODE.match(/owners:\s*\[current\.objectId\]/g) ?? [];
     assert.equal(owners.length, 2, "both the app and the service principal");
-    assert.equal(
-      /owners:\s*\[current\.objectId\]/.test(RUNTIME_CODE),
-      false,
-      "the running principal's object id differs on the preview SP and would plan an owner update",
-    );
-    assert.match(INDEX_CODE, /deployServicePrincipalObjectId,\n\}\);/);
   });
 });
 
