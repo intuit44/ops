@@ -25,7 +25,7 @@
 #   docker build --platform linux/amd64 \
 #     -f deploy-workbench/bifrost/bootstrap.Dockerfile deploy-workbench/bifrost
 
-FROM maximhq/bifrost:v2.7.0@sha256:5d36913face05d0c55119846fd4bba12f1f7f973b8db40a9df8ff606aad01bfc
+FROM maximhq/bifrost:v2.9.1@sha256:f258ac001ad64e708be5b477f1648683cc1edc6dbe693aa48195a0526caa7fac
 
 USER root
 RUN apk add --no-cache curl jq
