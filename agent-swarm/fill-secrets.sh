@@ -84,7 +84,9 @@ cat <<'EOF'
      Metadata Read-only. Subscribe to events: Issue comment, Pull request review,
      Pull request review comment, Issues, Pull request.
   c. After creating: note the App ID, then Generate a private key (.pem download).
-     Install the App on omni and ops.
+     Install the App on all repositories in the org, then open the App's
+     installation settings and copy the numeric installation id from the URL.
+     Workers use that installation to mint tokens for git and gh.
   GITHUB_WEBHOOK_SECRET: leave blank to generate one when none exists yet. It is
   never printed, so read it from the secret and paste it into the App's webhook
   settings. GITHUB_BOT_ALIASES is set to delegate-gp-bot.
@@ -102,6 +104,18 @@ if ! [[ " ${WRITE_KEYS[*]:-} " == *" GITHUB_WEBHOOK_SECRET "* ]]; then
   fi
 fi
 ask GITHUB_APP_ID ""
+while true; do
+  printf 'GITHUB_APP_INSTALLATION_ID (numeric org installation id, Enter to keep current): '
+  IFS= read -rs ghid
+  echo
+  if [[ -z "$ghid" ]]; then echo "  keeping current value"; break; fi
+  if [[ ! "$ghid" =~ ^[1-9][0-9]{0,15}$ ]]; then
+    echo "  must be a positive integer, try again"; continue
+  fi
+  export GITHUB_APP_INSTALLATION_ID="$ghid"
+  WRITE_KEYS+=(GITHUB_APP_INSTALLATION_ID)
+  echo "  ok (${#ghid} digits)"; break
+done
 while true; do
   printf 'Path to the App private key .pem (Enter to keep current): '
   IFS= read -r pem_path

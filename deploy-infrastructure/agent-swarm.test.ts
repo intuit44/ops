@@ -114,6 +114,36 @@ describe("delegate swarm host files", () => {
     for (const fallback of defaults) assert.equal(fallback, pinnedVersion());
   });
 
+  it("forwards the GitHub App worker auth env to the api service", () => {
+    const compose = fs.readFileSync(
+      path.join(HOST_DIR, "docker-compose.yml"),
+      "utf8",
+    );
+    const api = compose.slice(
+      compose.indexOf("\n  api:\n"),
+      compose.indexOf("\n  lead:\n"),
+    );
+    assert.ok(api.includes("\n  api:\n"), "compose keeps an api service");
+    assert.ok(
+      api.includes(
+        "- GITHUB_APP_REPO_OWNERS=${GITHUB_APP_REPO_OWNERS:-thegoodparty}",
+      ),
+      "the api resolves per-repo installations for thegoodparty by default",
+    );
+    assert.ok(
+      api.includes("- GITHUB_APP_INSTALLATION_ID=${GITHUB_APP_INSTALLATION_ID:-}"),
+      "the api forwards the installation id for the worker boot probe",
+    );
+    const worker = compose.slice(
+      compose.indexOf("x-worker-env: &worker-env"),
+      compose.indexOf("x-worker-base: &worker-base"),
+    );
+    assert.ok(
+      !worker.includes("GITHUB_APP_PRIVATE_KEY"),
+      "the worker env must not carry the API-only App private key",
+    );
+  });
+
   it("puts the content hash in the command, so a file change reruns it", () => {
     const hash = hostFilesHash();
     assert.match(hash, /^[0-9a-f]{64}$/);

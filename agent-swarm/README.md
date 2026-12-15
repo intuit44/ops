@@ -296,9 +296,11 @@ Off until the secret holds `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID` and
 `GITHUB_APP_PRIVATE_KEY` (all three or none; `render-env.sh` refuses a partial
 set). Then it renders `GITHUB_DISABLE=false` and the API accepts GitHub App
 webhooks at `/api/github/webhook`: `@`-mentions of the bot start tasks and
-the bot reacts to the comment. The same App keys also let agents push and
-open PRs as `delegate-gp[bot]` (see "Git identity" below). The webhook path is open in both Caddy modes
-(the signature is the credential).
+the bot reacts to the comment. The same App plus `GITHUB_APP_INSTALLATION_ID`
+in the secret lets agents push and open PRs as `delegate-gp[bot]` (see "Git
+identity" below); without the installation id the worker boot probe gets 404
+and git/gh have no auth. The webhook path is open in both Caddy modes (the
+signature is the credential).
 
 1. Create the App in the thegoodparty org with webhook URL
    `https://delegate-swarm.infra.goodparty.org/api/github/webhook`, Issues and
@@ -308,33 +310,39 @@ open PRs as `delegate-gp[bot]` (see "Git identity" below). The webhook path is o
    the merge exception in the lead's soul. Download a private key.
 2. `AWS_PROFILE=gp-infrastructure ./fill-secrets.sh --github-app` from this
    directory. It generates the webhook secret if the secret has none (read it
-   from Secrets Manager and paste it into the App), asks for the App id,
-   takes the path to the `.pem` and stores it base64 on one line (the API
-   accepts base64 or raw PEM; raw does not survive `.env`), and asks for the
-   bot name (the App slug). `GITHUB_BOT_ALIASES` is set to `delegate-gp-bot`.
+   from Secrets Manager and paste it into the App), asks for the App id and
+   the numeric installation id (`GITHUB_APP_INSTALLATION_ID`, from the App's
+   installation settings URL), takes the path to the `.pem` and stores it
+   base64 on one line (the API accepts base64 or raw PEM; raw does not survive
+   `.env`), and asks for the bot name (the App slug). `GITHUB_BOT_ALIASES` is
+   set to `delegate-gp-bot`. For App `3107048` on the thegoodparty org,
+   `GITHUB_APP_INSTALLATION_ID` is the thegoodparty installation id.
 3. On the host, `sudo -u ec2-user AWS_REGION=us-west-2 /opt/agent-swarm/up.sh`.
 
 ### Git identity
 
 With the App keys in the secret, workers author git pushes and `gh` calls as
-`delegate-gp[bot]`. The agent containers receive `GITHUB_APP_ID` and
-`GITHUB_APP_PRIVATE_KEY`; `host/global-setup-script.sh` (root, every container
-start) installs `/usr/local/bin/gh-app-token`, a system git credential helper
-for `github.com` and a `gh` wrapper that sets `GH_TOKEN`. The helper signs an
-App JWT with openssl, resolves the installation for the repo owner, mints a
-~1h installation token and caches it per owner under `~/.cache/gh-app-token`
-(refreshed within 5 minutes of expiry). If anything fails (no installation for
-that owner, bad key, GitHub down) it prints a one-line note on stderr, never a
-secret, and returns no token (there is no PAT fallback). Commits are authored
+`delegate-gp[bot]`. The API container receives the App credentials from the
+secret, plus `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_REPO_OWNERS`
+(default `thegoodparty`). Workers do not receive the private key: the upstream
+worker entrypoint drops it as API-only and configures `/usr/local/bin/swarm-github-token`
+as the git credential helper and `gh` wrapper. On boot the worker runs
+`swarm-github-token --app-only`, which asks `POST /api/github/installation-token`
+for the installation's token; a request naming a repo of an owner in
+`GITHUB_APP_REPO_OWNERS` resolves that repo's installation, provided the repo
+is registered in the swarm. If the API answers 404 (App unconfigured, or no
+`GITHUB_APP_INSTALLATION_ID` for the boot probe) workers fall back to
+`GITHUB_TOKEN`, which this deployment does not set. Commits are authored
 `delegate-gp[bot] <268660869+delegate-gp[bot]@users.noreply.github.com>`
 (268660869 is the bot user id, not the App id; GitHub links the email to the
 App by user id). The App only
 reaches repos it is installed on, which today is every repo in the org;
 `omni`, `ops` and `gp-pi` are the ones it is used on.
 
-A merge that changes `global-setup-script.sh` restarts the agents on deploy
-(see "Swarm state this repo owns"). Check from a worker: `gh-app-token >/dev/null`
-prints no note, and `gh api repos/thegoodparty/ops --jq .full_name` works.
+A merge that changes the host files restarts the agents on deploy (see
+"Swarm state this repo owns"). Check from a worker:
+`swarm-github-token --repo thegoodparty/ops >/dev/null`, and
+`gh api repos/thegoodparty/ops --jq .full_name` works.
 
 ### Hill-climbing
 
