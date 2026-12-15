@@ -4,6 +4,7 @@ import { createFireworks } from "@ai-sdk/fireworks";
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { wrapLanguageModel } from "ai";
 import type { LanguageModel, LanguageModelMiddleware, ModelMessage } from "ai";
+import { findSchemaProblem } from "./schema-validator";
 
 // Which provider a model key names.
 //
@@ -397,6 +398,67 @@ export const repairJsonAnswer = (text: string, schema: unknown): string => {
   return changed ? JSON.stringify(value) : text;
 };
 
+/** Where the object opening at `start` closes, skipping braces inside strings; -1 when it never does. */
+const objectEnd = (text: string, start: number): number => {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+};
+
+/**
+ * The last top-level object in the answer that parses and fits the schema, or
+ * undefined when none does. On #701 the model wrote a review without
+ * `planConsistency`, noticed, wrote "Wait — ... Corrected final answer:" and then
+ * the whole object again with it: three of five answers, one of them a repair
+ * turn, so the repair turn is no cure for it. Two objects with prose between them
+ * are not one object, and every slice `extractJsonObject` can take fails the
+ * parse, so this is tried only after the usual path has failed.
+ */
+export const lastSchemaValidObject = (text: string, schema: unknown): string | undefined => {
+  let found: string | undefined;
+  let i = text.indexOf("{");
+  while (i !== -1) {
+    const end = objectEnd(text, i);
+    if (end === -1) break;
+    const candidate = repairJsonAnswer(text.slice(i, end + 1), schema);
+    let value: unknown;
+    try {
+      value = JSON.parse(candidate);
+    } catch {
+      i = text.indexOf("{", i + 1);
+      continue;
+    }
+    if (findSchemaProblem(schema, value) === undefined) found = candidate;
+    i = text.indexOf("{", end + 1);
+  }
+  return found;
+};
+
+/** The answer as the parser will get it: the usual clean-up, then `lastSchemaValidObject` if that does not parse. */
+const cleanAnswer = (text: string, schema: unknown): string => {
+  const cleaned = liftTaggedSummary(text, repairJsonAnswer(extractJsonObject(text), schema), schema);
+  try {
+    JSON.parse(cleaned);
+    return cleaned;
+  } catch {
+    return lastSchemaValidObject(text, schema) ?? cleaned;
+  }
+};
+
 const promptOnlyJson: LanguageModelMiddleware = {
   specificationVersion: "v3",
   transformParams: async ({ params }) => {
@@ -426,7 +488,7 @@ const promptOnlyJson: LanguageModelMiddleware = {
     const schema = params.providerOptions?.delegate?.schema;
     const content = result.content.map((part) =>
       part.type === "text"
-        ? { ...part, text: liftTaggedSummary(part.text, repairJsonAnswer(extractJsonObject(part.text), schema), schema) }
+        ? { ...part, text: cleanAnswer(part.text, schema) }
         : part,
     );
     const original = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
