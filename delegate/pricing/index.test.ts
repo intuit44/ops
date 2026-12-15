@@ -31,6 +31,7 @@ test("the table prices the Anthropic rows and the prefixed Bedrock and Fireworks
     "claude-opus-5-5",
     "claude-sonnet-5-5",
     "fireworks:deepseek-v4p1-flash-1017-us",
+    "fireworks:deepseek-v4p1-flash-1214-us",
   ]);
 });
 
@@ -38,9 +39,12 @@ test("each provider-prefixed key prices a sample usage to a known number", () =>
   const sample = usage(1_000_000, 1_000_000, 1_000_000, 1_000_000);
   assert.equal(costUsdFor("bedrock:claude-opus-5-5", sample), 4 + 20 + 0.2 + 5);
   assert.equal(costUsdFor("bedrock:claude-sonnet-5-5", sample), 2 + 10 + 0.1 + 2.5);
-  // Fireworks: 0.45 in, 1.8 out, 0.009 cached, cache write encoded as 0.
+  // Fireworks 1017: 0.45 in, 1.8 out, 0.009 cached, cache write encoded as 0.
   assert.ok(Math.abs((costUsdFor("fireworks:deepseek-v4p1-flash-1017-us", sample) ?? NaN) - (0.45 + 1.8 + 0.009)) < 1e-9);
   assert.equal(typeof costUsdFor("fireworks:deepseek-v4p1-flash-1017-us", usage(1, 1)), "number");
+  // Fireworks 1214 is half the 1017 rate: 0.225 in, 0.9 out, 0.0045 cached.
+  assert.ok(Math.abs((costUsdFor("fireworks:deepseek-v4p1-flash-1214-us", sample) ?? NaN) - (0.225 + 0.9 + 0.0045)) < 1e-9);
+  assert.equal(typeof costUsdFor("fireworks:deepseek-v4p1-flash-1214-us", usage(1, 1)), "number");
   // A prefix the table does not know stays unpriced, never free.
   assert.equal(costUsdFor("bedrock:claude-haiku-5-5", sample), undefined);
 });

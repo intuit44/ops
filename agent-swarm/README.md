@@ -535,9 +535,9 @@ with `Authorization: Bearer $API_KEY` (the `API_KEY` key in the secret).
 
 | Role | Name | Id | Model |
 | --- | --- | --- | --- |
-| lead | Delegate | `9f8efd62-469d-4067-9dca-24d72b13864b` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us |
-| coder | Coder | `458bcd6d-4384-4366-83fa-63072ef55eab` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us |
-| reviewer | Reviewer | `a0799d09-6816-445a-957d-1339b672d38b` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us |
+| lead | Delegate | `9f8efd62-469d-4067-9dca-24d72b13864b` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us |
+| coder | Coder | `458bcd6d-4384-4366-83fa-63072ef55eab` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us |
+| reviewer | Reviewer | `a0799d09-6816-445a-957d-1339b672d38b` | fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us |
 
 Every agent runs the pi harness. `render-env.sh` sets `HARNESS_PROVIDER=pi`
 and the provider-prefixed models as the container defaults, and
@@ -557,8 +557,8 @@ existing one is renamed with `PUT /api/agents/{id}/name`.
 ### Models
 
 The swarm runs **Fireworks US-only**, on exactly one model: the DeepSeek V4.1
-Flash **1017 US** router,
-`accounts/fireworks/routers/deepseek-v4p1-flash-1017-us`. There is no second
+Flash **1214 US** router,
+`accounts/fireworks/routers/deepseek-v4p1-flash-1214-us`. There is no second
 model and no fallback model.
 
 **US-only takes both halves, and either one alone is wrong.** The endpoint must
@@ -583,10 +583,12 @@ Where it lives:
   selectable. The separate id is what makes the one-model rule real; the
   built-in `fireworks` block is left with an `apiKey` that resolves to nothing,
   so pi refuses a global id with "No API key found for fireworks".
-- Cost is the US-only price, $0.45 in / $0.009 cached / $1.80 out per 1M
-  tokens, 1.5x the global endpoint. pi's built-in catalogue carries
-  .3 / .006 / 1.2 for the `-1017` entries, so the file overrides it; without
-  that pi would under-report the bill by a third.
+- Cost is the US-only price, $0.225 in / $0.0045 cached / $0.90 out per 1M
+  tokens, 1.5x the base rate the release publishes ($0.15 / $0.003 / $0.60).
+  pi's built-in catalogue carries no `1214` row at all, so without this block a
+  session would report $0; the nearest rows it has for the family, the `-1017`
+  entries at .3 / .006 / 1.2, are the global price of the earlier release and
+  would over-report by a third.
 
 pi's price is what the ledger stores (see "Cost accounting" below). What the
 swarm's own price book cannot do is *recognise* it, so these sessions are tagged
@@ -621,7 +623,7 @@ worker loads:
 - `pricing` is the heredoc's `cost` block, renamed to the overlay's snake_case
   fields. It is **display only**: agent-swarm's `toCatalogModel` copies it into
   the served catalogue, so the runtime page and the model picker print the real
-  US rates ($0.45 in / $0.009 cached / $1.80 out per 1M) instead of no price at
+  US rates ($0.225 in / $0.0045 cached / $0.90 out per 1M) instead of no price at
   all. It does **not** price a session — see "Cost accounting" below.
 - `expiresWhenUpstreamMatches: false`. Overlay rows normally delete themselves
   once models.dev catches up, but models.dev has no `fireworks-us` section, so
@@ -683,9 +685,9 @@ include them) rather than `avgCostPerTaskUsd` (which does not).
 **Adding a model is a reviewed change, not an automatic upgrade.** Adding one
 means minting a new dated US router id with Fireworks and editing
 `host/global-setup-script.sh` and `host/render-env.sh` together, in one PR that
-re-opens the residency and cost decision. Bumping the release (say `1017` to a
-later date) is the same edit; there is no `-latest` US router to track it, which
-is why the dated id is pinned deliberately.
+re-opens the residency and cost decision. Bumping the release (say `1017` to
+`1214`, which this file records) is the same edit; there is no `-latest` US
+router to track it, which is why the dated id is pinned deliberately.
 
 `FIREWORKS_API_KEY` is a key in the `DELEGATE_SWARM` secret (see "Where it
 runs"). There is no `ANTHROPIC_API_KEY` in it: no agent runs an Anthropic

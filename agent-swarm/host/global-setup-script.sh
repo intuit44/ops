@@ -185,11 +185,15 @@ install -d -o worker -g worker -m 755 "$PI_AGENT_DIR"
 # if a future change ever does give it a key, it still cannot reach the
 # global endpoint.
 #
-# Cost is the US price, not pi's built-in global price for the same model
-# family: US-only Serverless is 1.5x, $0.45 in / $0.009 cached / $1.80 out per
-# 1M tokens (docs/bifrost-gateway.md "The Fireworks premium"; the same numbers
-# are in deploy-workbench/bifrost/config.json). pi's catalog carries
-# .3/1.2 for the -1017 entries, which under-reports by a third.
+# Cost is the US price, not the base global price for the same model family:
+# US-only Serverless is 1.5x, so the 1214 release's $0.15 in / $0.003 cached /
+# $0.60 out per 1M becomes $0.225 / $0.0045 / $0.90 (docs/bifrost-gateway.md
+# "The Fireworks premium"; the same numbers are
+# deploy-workbench/bifrost/model-metadata-overrides.json). This block is the
+# only place the pair is priced at all: pi's catalogue (1.5.2 through 1.7.0,
+# checked 2026-12-15) carries no 1214 entry at all, and its nearest figures for
+# the family (.3/.006/1.2, on the -1017 entries) are the global rate of the
+# previous release.
 #
 # Deliberately plain JSON, not JSONC: agent-swarm reads this file with
 # JSON.parse in writeSessionModelsJson, so a comment here would make it drop
@@ -210,8 +214,8 @@ cat >"$PI_MODELS_TMP" <<'PI_MODELS_JSON'
       "apiKey": "$FIREWORKS_API_KEY",
       "models": [
         {
-          "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
-          "name": "DeepSeek V4.1 Flash 1017 US",
+          "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us",
+          "name": "DeepSeek V4.1 Flash 1214 US",
           "api": "anthropic-messages",
           "reasoning": true,
           "thinkingLevelMap": {
@@ -235,9 +239,9 @@ cat >"$PI_MODELS_TMP" <<'PI_MODELS_JSON'
             }
           },
           "cost": {
-            "input": 0.45,
-            "output": 1.8,
-            "cacheRead": 0.009,
+            "input": 0.225,
+            "output": 0.9,
+            "cacheRead": 0.0045,
             "cacheWrite": 0
           },
           "contextWindow": 1000000,

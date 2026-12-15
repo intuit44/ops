@@ -40,7 +40,7 @@ const SYNC_AGENT_CONFIG = path.join(HOST_DIR, 'sync-agent-config.sh')
 const US_FIREWORKS_ROUTER = /^accounts\/fireworks\/routers\/[a-z0-9.-]+-us$/
 
 /** The one permitted model, pinned as a literal so a silent swap fails a test. */
-const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-us'
+const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-us'
 
 /** The US-only host, and the global host that must not appear. */
 const US_BASE_URL = 'https://us.api.fireworks.ai/inference'
@@ -145,7 +145,7 @@ describe('agent-swarm inference residency', () => {
     )
   })
 
-  it('serves exactly one model, and it is the US-only 1017 router', () => {
+  it('serves exactly one model, and it is the US-only 1214 router', () => {
     const config = loadModels()
     const configured = provider(config, PROVIDER_ID)
     const models = configured.models ?? []
@@ -169,15 +169,18 @@ describe('agent-swarm inference residency', () => {
   })
 
   it('prices the model at the US-only rate, not the global one', () => {
-    // US-only Serverless is 1.5x the global endpoint: $0.45 in / $0.009 cached
-    // / $1.80 out per 1M tokens (docs/bifrost-gateway.md, "The Fireworks
-    // premium"). pi's built-in catalog carries .3 / .006 / 1.2 for the -1017
-    // entries, so copying it would under-report the bill by a third.
+    // US-only Serverless is 1.5x the base rate: $0.225 in / $0.0045 cached /
+    // $0.90 out per 1M tokens (docs/bifrost-gateway.md, "The Fireworks
+    // premium"), which is 1.5x the 1214 release's published $0.15 / $0.003 /
+    // $0.60. pi's catalogue carries no 1214 row at all, and the figures it does
+    // carry for the family (.3 / .006 / 1.2 on the -1017 entries) are the
+    // global rate of the previous release, so copying them would misprice by a
+    // third either way.
     const model = provider(loadModels(), PROVIDER_ID).models![0]
     assert.deepEqual(model.cost, {
-      input: 0.45,
-      output: 1.8,
-      cacheRead: 0.009,
+      input: 0.225,
+      output: 0.9,
+      cacheRead: 0.0045,
       cacheWrite: 0,
     })
   })

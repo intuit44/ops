@@ -886,6 +886,21 @@ they diverged rather than averaging them:
   round trips. The trade this list makes on purpose is unchanged: the dated id
   is pinned, so the next release is a reviewed edit here.
 
+  **Amended again 2026-12-15: the swarm's own pins name the same router.**
+  The list above is the gateway's; the Delegate swarm reaches Fireworks
+  directly, from its own host files, so it kept serving `1017` after this list
+  moved. It now names `accounts/fireworks/routers/deepseek-v4p1-flash-1214-us`
+  in `agent-swarm/host/render-env.sh` and prices it at
+  $0.225 / $0.0045 / $0.90 in the `models.json` heredoc in
+  `agent-swarm/host/global-setup-script.sh`, which is the only place that pair
+  is priced: pi's catalogue carries no `1214` entry at all (checked 1.5.2
+  through 1.7.0), so a session would report $0 without it. Two numbers there
+  are deliberately unchanged and are a
+  question, not a decision: `contextWindow` 1 000 000 / `maxTokens` 384 000,
+  where this gateway asserts 1 048 576 / 393 216 for the same release. Nothing
+  in the repo says the swarm's pair was chosen; it came from the `1017` row
+  that also carried it, and it is left alone in this change.
+
 - **Bedrock moved to `global.` profiles on 2026-11-04, reversing the earlier
   US-geo convention.** Every entry in the list is a `global.` cross-region
   inference profile. The outgoing `us.` geo profile of each was permitted

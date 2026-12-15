@@ -38,7 +38,7 @@ const SETUP_SCRIPT = path.join(HOST_DIR, 'global-setup-script.sh')
 const SYNC_AGENT_CONFIG = path.join(HOST_DIR, 'sync-agent-config.sh')
 const RENDER_ENV = path.join(HOST_DIR, 'render-env.sh')
 
-const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-us'
+const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-us'
 const PROVIDER_ID = 'fireworks-us'
 
 /** pi's thinking levels, in pi's order (`@earendil-works/pi-ai`'s `EXTENDED_THINKING_LEVELS`). */
@@ -372,8 +372,8 @@ describe('agent-swarm model catalogue overlay', () => {
         `${key} is not an overlay pricing field`,
       )
     }
-    assert.equal(pricing.input, 0.45)
-    assert.equal(pricing.output, 1.8)
+    assert.equal(pricing.input, 0.225)
+    assert.equal(pricing.output, 0.9)
   })
 
   it('records, beside the price, that it cannot change accounting', () => {

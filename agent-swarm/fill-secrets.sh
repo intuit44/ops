@@ -141,10 +141,10 @@ bold "2/4  Fireworks key (the agents' only model)"
 cat <<'EOF'
   https://app.fireworks.ai -> Settings -> API keys -> Create API key, name
   "delegate-swarm", copy the fw_ key. It is shown once.
-  The swarm runs Fireworks US-only, on one model, the DeepSeek V4.1 Flash 1017
-  US router. US-only Serverless is billed at $0.45 in / $0.009 cached / $1.80
-  out per 1M tokens, 1.5x the global endpoint, so this is the key that carries
-  the swarm's model spend.
+  The swarm runs Fireworks US-only, on one model, the DeepSeek V4.1 Flash 1214
+  US router. US-only Serverless is billed at $0.225 in / $0.0045 cached / $0.90
+  out per 1M tokens, 1.5x the base rate, so this is the key that carries the
+  swarm's model spend.
 EOF
 ask FIREWORKS_API_KEY fw_
 
