@@ -209,16 +209,15 @@ const SERVED_MODEL_CLASSES: Record<string, string[]> = {
     // `accounts/fireworks/routers/<model>-us`
     // (https://docs.fireworks.ai/serverless/us-only-serverless.md).
     //
-    // The dated `1017` release, not the undated
+    // The dated `1214` release, not the undated
     // `.../deepseek-v4p1-flash-us`: the undated id is a separate model entry
-    // (model library `createTime` 2026-09-10), not a version-tracking alias —
+    // (model library `createTime` 2026-09-10), not a version-tracking alias.
     // Fireworks tracks versions with `*-latest` aliases, and there is no
-    // US-only `-latest` router — so naming it would freeze the gateway on the
-    // September release while the fleet's container default
-    // (`.../models/deepseek-v4p1-flash-1017`) is the October one. Pinning the
-    // dated id means the next release is a reviewed edit here, which is the
-    // trade this list makes on purpose.
-    "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+    // US-only `-latest` router, so naming the undated id would freeze the
+    // gateway on the September release. Pinning the dated id means the next
+    // release is a reviewed edit here, which is the trade this list makes on
+    // purpose.
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us",
   ],
 };
 
@@ -811,24 +810,24 @@ describe("bifrost config.json", () => {
         key.models.some(
           (model) =>
             wireId(key, model) ===
-            "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+            "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us",
         ),
       ),
       "the fleet's Fireworks model is no longer allowed; add the replacement in the same change",
     );
-    // The undated `.../deepseek-v4p1-flash-us` is a different model entry, so a
-    // list that names it serves a release behind the one the class means. The
-    // class-set test above pins the dated id; this asserts the failure reads as
-    // "wrong release" rather than only "no Fireworks model".
+    // The 1017 release this set replaced on 2026-12-15 is no longer served, so a
+    // list that still names it is the revert this assertion catches. The
+    // class-set test above pins the dated id; this one names the failure as
+    // "back on the previous release" rather than only "no Fireworks model".
     assert.ok(
       !fireworks.keys.some((key) =>
         key.models.some(
           (model) =>
             wireId(key, model) ===
-            "accounts/fireworks/routers/deepseek-v4p1-flash-us",
+            "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
         ),
       ),
-      "the Fireworks list names the undated V4.1 Flash router, which is the September release rather than the 1017 update the fleet runs",
+      "the Fireworks list is back on the 1017 release, which 1214 replaced on 2026-12-15",
     );
   });
 
@@ -1140,26 +1139,30 @@ describe("bifrost config.json", () => {
   it("lists the Fireworks model under a catalog name, so /v1/models carries its context window and price", () => {
     // /v1/models enriches each entry from the datasheet by the *listed name*,
     // then by the alias's wire id (`enrichListModelsResponse`,
-    // transports/bifrost-http/handlers/inference.go at v2.4.0). The datasheet has
-    // no row for the router id, so the router's own entry is bare (128K, $0 in
-    // pi). It does have `accounts/fireworks/models/<model>-us`, so listing the
-    // model under that name with the router as the alias target gives pi a
-    // full entry while requests still go to the router. Checked on 2026-10-30
-    // against the v2.3.0 code (re-checked at v2.4.0) and the public datasheet: context_length and
-    // max_input_tokens 1048576, max_output_tokens 393216, prompt $0.45/M,
-    // completion $1.80/M, cached input $0.009/M.
+    // transports/bifrost-http/handlers/inference.go at v2.4.0). A name served
+    // raw is priced from its own id, and the datasheet has no row for a router
+    // id, so the router's own entry would be bare (128K, $0 in pi). Listing the
+    // model under a catalog name with the router as the alias target gives pi
+    // one enriched entry while requests still go to the router.
+    //
+    // For 1214 the datasheet has no row under either name yet (checked
+    // 2026-12-15: proxied `huggingface/fireworks-ai` and `openrouter` rows only),
+    // so the enrichment comes from `model-metadata-overrides.json`: context
+    // 1,048,576, output 393,216, $0.225/M in, $0.90/M out, $0.0045/M cached
+    // input (the 1.5x US-only rate on Fireworks' published $0.15 / $0.60 for
+    // this release). 1M in + 1M out through the alias costs $1.125.
+    // `model-metadata.test.ts` ties that entry to this name.
     const key = provider(loadConfig(), "fireworks").keys[0];
-    const alias = key.aliases?.["accounts/fireworks/models/deepseek-v4p1-flash-1017-us"];
+    const alias = key.aliases?.["accounts/fireworks/models/deepseek-v4p1-flash-1214-us"];
     assert.ok(alias, "the catalog-named alias is missing; /v1/models would list only the bare router entry");
-    assert.equal(alias.model_id, "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us");
+    assert.equal(alias.model_id, "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us");
     assert.ok(
-      key.models.includes("accounts/fireworks/models/deepseek-v4p1-flash-1017-us"),
+      key.models.includes("accounts/fireworks/models/deepseek-v4p1-flash-1214-us"),
       "the alias name must be in the key's models: key selection checks the requested name, and the listing is built from this list",
     );
     // model_name is what request cost resolves first, so the logged price is
-    // the catalog's own US-only row ($0.45 / $1.80 per 1M), not $0. Measured on
-    // the v2.3.0 code (pricing unchanged at v2.4.0): 1M in + 1M out through the alias costs $2.25.
-    assert.equal(alias.model_name, "accounts/fireworks/models/deepseek-v4p1-flash-1017-us");
+    // the catalog name's own US-only row rather than $0.
+    assert.equal(alias.model_name, "accounts/fireworks/models/deepseek-v4p1-flash-1214-us");
   });
 
   it("serves every Fireworks name as an alias with a model_name, and every non-catalog name beside an enriched sibling", () => {

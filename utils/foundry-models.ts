@@ -144,14 +144,14 @@ export const FOUNDRY_PENDING: FoundryPending[] = [
   },
   {
     // The model id, which is what `config.json` lists in the key's `models` —
-    // the alias maps it to the dated `-1017` *router*, which is what a request
-    // actually calls. The class is the model (see `config.test.ts:185-200`: the
+    // the alias maps it to the dated `-1214` *router*, which is what a request
+    // actually calls. The class is the model (see `config.test.ts:185-235`: the
     // undated id is a different, older release).
     //
     // It cannot come from `bedrock-models.ts` because it is a Fireworks model,
     // so a test compares this list against `config.json` rather than trusting
     // the comment.
-    covers: "accounts/fireworks/models/deepseek-v4p1-flash-1017-us",
+    covers: "accounts/fireworks/models/deepseek-v4p1-flash-1214-us",
     deployment: "DeepSeek-V4.1-Flash",
     because:
       "§5.2 unverified, and §5.0 narrowed it further: until the account became a Foundry resource (kind AIServices) no non-OpenAI family could be deployed at all, so its being Preview and absent from the region tables was not the only obstacle. Pending a catalogue and quota check with the account at AIServices; sold by Azure, so no partner terms apply",

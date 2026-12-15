@@ -360,3 +360,46 @@ alias shape against that tag's `config.schema.json` (`providers.fireworks` and
 handler's private `enrichListModelsResponse` became
 `ModelCatalog.EnrichListModelsResponse`, so the integration and native list
 routes now share one enrichment. The lookup order is the same.
+
+## Amendment, 2026-12-15: 1214 enters the set with an asserted row
+
+The workbench set moved from `-1017` to `-1214` on 2026-12-15, the day after
+Fireworks published the release. For 1017 the datasheet carried a row for
+`accounts/fireworks/models/deepseek-v4p1-flash-1017-us` and for its router,
+which is why that model needed no assertion. It carries no row for 1214 under
+any fireworks id: `https://getbifrost.ai/datasheet` on 2026-12-15 had
+`huggingface/fireworks-ai/deepseek-ai/DeepSeek-V4.1-Flash-1214` and
+`openrouter/deepseek/deepseek-v4.1-flash-1214`, neither of which enriches a
+`fireworks` listing, and no `fireworks_ai/accounts/fireworks/...` row at all.
+`https://docs.fireworks.ai/serverless/pricing.md` likewise has no 1214 line yet.
+
+So the new model is exactly the case this document describes: one entry in
+`deploy-workbench/bifrost/model-metadata-overrides.json` with
+`is_custom: true`, asserting context and `max_input_tokens` 1,048,576, output
+393,216, $0.225/M input, $0.90/M output and $0.0045/M cached input. The base
+rates are Fireworks' published $0.15 / $0.003 / $0.60 per 1M for 1214, read off
+its model page
+(`https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1214`, created
+2026-12-14, which also shows function calling supported and a `1040k` window,
+the same display 1017's page carries). The US-only figure is that base rate at
+the 1.5x premium in
+[us-only-serverless](https://docs.fireworks.ai/serverless/us-only-serverless.md),
+which is policy rather than a published row: the pricing table has no 1214 line
+yet, so the US number is the one field here that a published source does not
+confirm. The datasheet's own proxied row for the weights agrees on the base
+price and on a 1,048,576 window, which is the second source for both.
+
+`max_output_tokens` is inherited from the 1017 row for the same 1M-context
+family because Fireworks publishes no 1214 figure for it yet; the entry's
+`reason` says so, and the reconciler reports `drift` naming the fields if
+upstream later disagrees.
+
+The check that the `-1214-us` router is real, since the published US-only table
+still lists only 1017: an unauthenticated one-token POST to
+`https://us.api.fireworks.ai/inference/v1/chat/completions` answers `401`
+UNAUTHORIZED for a name that resolves and `404` NOT_FOUND for one that does
+not. Run again on 2026-12-15 with one shared body:
+`accounts/fireworks/routers/deepseek-v4p1-flash-1214-us` 401,
+`...-1017-us` 401, `...-1214` (global) 401, and `...-1214-us-us`,
+`...-1214-use`, `...-1214-usp`, `...-1017-usx` and
+`...kimi-k3-zzz-us` 404.
