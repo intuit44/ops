@@ -114,18 +114,67 @@ const harness = (options: {
 };
 
 describe("the committed document", () => {
-  it("is valid, and is empty", () => {
-    // The empty state is the correct one: every model the workbench set serves
-    // is described by upstream's datasheet until something says otherwise.
+  it("is valid", () => {
     const text = fs.readFileSync(MODEL_METADATA_OVERRIDES_PATH, "utf8");
 
     assert.deepEqual(checkModelMetadataOverrides(text), []);
-    assert.deepEqual(modelMetadataDocument(text), { entries: [], retired: [] });
-    // And the published parameter value is tiny, which is why a metadata
-    // assertion per model fits without sharing the gateway's own config file:
-    // that parameter is a boot document with its own budget, and this one is
-    // reconciled entry by entry.
-    assert.equal(modelMetadataParameterValue(text), '{"entries":[],"retired":[]}');
+    // The published parameter value drops the `$comment` prose, and it has to
+    // keep fitting the standard tier: a metadata assertion per model fits
+    // without sharing the gateway's own config file, which is a boot document
+    // with its own budget.
+    assert.ok(modelMetadataParameterValue(text).length < 4096);
+  });
+
+  it("asserts the metadata of the Fireworks model the set gained on 2026-12-15", () => {
+    // 1214 entered the set one day after Fireworks published it, and Bifrost's
+    // datasheet carries no row for it under any fireworks id (checked
+    // 2026-12-15: proxied `huggingface/fireworks-ai` and `openrouter` rows only).
+    // Without this entry /v1/models lists the model bare, the harness falls back
+    // to 128K and $0, and every request logs at $0: the 2026-12-01 Ergo
+    // incident. The name is pinned here rather than derived
+    // from config.json so that a later repoint fails this test and is told to
+    // move or retire the assertion instead of leaving the new model bare.
+    const model = "accounts/fireworks/models/deepseek-v4p1-flash-1214-us";
+    const config = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "config.json"), "utf8"),
+    ) as { providers: { fireworks: { keys: { models: string[] }[] } } };
+    const served = config.providers.fireworks.keys.flatMap((key) => key.models);
+    assert.ok(
+      served.includes(model),
+      `${model} is no longer served by config.json; retire this entry with the model`,
+    );
+
+    const text = fs.readFileSync(MODEL_METADATA_OVERRIDES_PATH, "utf8");
+    const asserted = modelMetadataDocument(text).entries.find(
+      (candidate) =>
+        candidate.provider === "fireworks" &&
+        candidate.model === model &&
+        candidate.mode === "chat",
+    );
+    assert.ok(
+      asserted,
+      `${model} has no metadata assertion; /v1/models would list it bare (128K, $0)`,
+    );
+    assert.equal(
+      asserted.is_custom,
+      true,
+      "the datasheet carries no row for this model, so this is the new-model case, not a disagreement with upstream",
+    );
+    // A window with no price still logs at $0, so every field the harness reads
+    // is asserted, not only the window.
+    for (const field of [
+      "context_length",
+      "max_input_tokens",
+      "max_output_tokens",
+      "input_cost_per_token",
+      "output_cost_per_token",
+      "cache_read_input_token_cost",
+    ]) {
+      assert.ok(
+        (asserted.pricing_patch[field] ?? 0) > 0,
+        `${field} is not asserted for ${model}`,
+      );
+    }
   });
 
   it("refuses a field that is not part of the shape, at the path that caused it", () => {

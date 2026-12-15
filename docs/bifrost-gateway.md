@@ -871,6 +871,21 @@ they diverged rather than averaging them:
   `accounts/fireworks/routers/<model>-us`, every alias target too, and the
   endpoint must be the US host.
 
+  **Amended 2026-12-15: the pinned dated release is now `1214`.**
+  `accounts/fireworks/routers/deepseek-v4p1-flash-1214-us` replaced `1017` one
+  day after Fireworks published it (`createTime` 2026-12-14). The reasons are
+  price and measured capability, not recency. On the model page 1214 is
+  $0.15 / $0.003 / $0.60 per 1M base against 1017's $0.30 / $0.006 / $1.20, so
+  the US-only 1.5x rate puts the router at $0.225 / $0.0045 / $0.90, exactly
+  half of 1017's $0.45 / $0.009 / $1.80. DeepSeek's own coding-agent table,
+  run on the Claude Code harness, puts 1214 ahead on every long-horizon and
+  tool-use row it reports: Terminal-Bench 4.1 61.1 vs 39.2, Terminal-Bench
+  Science 0.1 46.5 vs 11.3, SWE-sweep 13.1 vs 4.9, OSWorld V2.1 83.3 vs 74.9.
+  That is a different release, not a re-tag: it is the only V4.1 Flash release
+  that uses parallel tool calling, which DeepSeek credits for the shorter
+  round trips. The trade this list makes on purpose is unchanged: the dated id
+  is pinned, so the next release is a reviewed edit here.
+
 - **Bedrock moved to `global.` profiles on 2026-11-04, reversing the earlier
   US-geo convention.** Every entry in the list is a `global.` cross-region
   inference profile. The outgoing `us.` geo profile of each was permitted
@@ -1253,8 +1268,9 @@ knows itself, from a committed file, and retires them when upstream carries them
   entry per `(provider, model, mode)` with `is_custom` (true means the datasheet
   has no row for this model), a `reason` for the reviewer, and a `pricing_patch`
   of the fields asserted: `context_length`, `max_input_tokens`,
-  `max_output_tokens` and the cost fields. Empty is the correct state, and it is
-  the state today.
+  `max_output_tokens` and the cost fields. Empty is where the deployment wants
+  to be; the state today is one entry, for a model the datasheet does not carry
+  yet (`docs/bifrost-fireworks-model-metadata.md`, last section).
 - **When it is applied.** On every deploy-workbench convergence and on every
   five-minute janitor tick, by `deploy-workbench/bifrost/model-metadata.ts`
   over the datasheet override routes below. A deploy is the moment a model enters

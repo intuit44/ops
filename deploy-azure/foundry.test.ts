@@ -132,7 +132,7 @@ describe("the three Foundry lists partition the served classes", () => {
     assert.deepEqual(
       FOUNDRY_PENDING.map(({ covers }) => covers).sort(),
       [
-        "accounts/fireworks/models/deepseek-v4p1-flash-1017-us",
+        "accounts/fireworks/models/deepseek-v4p1-flash-1214-us",
         "moonshotai.kimi-k3.1",
         "openai.gpt-6.1-terra",
         "xai.grok-4.7",

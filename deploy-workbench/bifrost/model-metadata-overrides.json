@@ -16,11 +16,27 @@
 
     "A retired target stays in the list. There is no owner field on a gateway override, so this list is the only record that deleting it is safe; a target with nothing left to delete is simply unchanged, and the entry can go once a review has seen that.",
 
-    "Empty is the correct state: {\"entries\": [], \"retired\": []}. It means every model the workbench set serves is described by upstream's datasheet, and nothing is left asserted here, which is where the deployment wants to be. An entry is a deliberate, temporary assertion about a model upstream does not describe correctly yet.",
+    "Empty is where the deployment wants to be: {\"entries\": [], \"retired\": []} means every model the workbench set serves is described by upstream's datasheet, and nothing is left asserted here. An entry is a deliberate, temporary assertion about a model upstream does not describe correctly yet, and it is here only until upstream does.",
     "",
     "Shape, as it is written:",
     "  { \"provider\": \"bedrock\", \"model\": \"global.amazon.example-1.0\", \"mode\": \"chat\", \"is_custom\": true, \"reason\": \"Bedrock model card: 1M input, 128K output; $1.00/$3.00 per 1M\", \"pricing_patch\": { \"context_length\": 1000000, \"max_input_tokens\": 1000000, \"max_output_tokens\": 131072, \"input_cost_per_token\": 0.000001, \"output_cost_per_token\": 0.000003 } }"
   ],
-  "entries": [],
+  "entries": [
+    {
+      "provider": "fireworks",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214-us",
+      "mode": "chat",
+      "is_custom": true,
+      "reason": "Fireworks' model page for the dated release (fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1214, created 2026-12-14): serverless $0.15 input / $0.003 cached input / $0.60 output per 1M, window shown as 1040k. docs.fireworks.ai/serverless/us-only-serverless.md prices a launched US-only model at 1.5x the base rate, so through the -us router: $0.225 / $0.0045 / $0.90. The serverless pricing table carries no 1214 row yet, so the US figure here is that documented policy applied to the published base rate, not a published US row: correct this entry if the table lands a different number. The window and output cap (1,048,576 / 393,216) are the family values from the datasheet's 1017 row, which is the same display as this model's page, because the datasheet has no row for 1214 under any fireworks id; its proxied rows for the weights (huggingface/fireworks-ai, openrouter) agree on $0.15 input and $0.60 output but do not enrich a fireworks listing. This entry exists because the datasheet carries no fireworks row at all on 2026-12-15.",
+      "pricing_patch": {
+        "context_length": 1048576,
+        "max_input_tokens": 1048576,
+        "max_output_tokens": 393216,
+        "input_cost_per_token": 0.000000225,
+        "output_cost_per_token": 0.0000009,
+        "cache_read_input_token_cost": 0.0000000045
+      }
+    }
+  ],
   "retired": []
 }
