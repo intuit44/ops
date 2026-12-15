@@ -341,6 +341,7 @@ Bifrost a drop-in:
 | Codex CLI | `https://bifrost.workbench.goodparty.org/openai/v1` | `OPENAI_API_KEY` (virtual key) |
 | OpenCode | `https://bifrost.workbench.goodparty.org/openai` | virtual key |
 | Gemini CLI | `https://bifrost.workbench.goodparty.org/genai` | `x-goog-api-key` (virtual key) |
+| Cursor | `https://bifrost.workbench.goodparty.org/cursor` | OpenAI-compatible API key (virtual key) |
 
 The upstream `docs/quickstart/cli/coding-agents.mdx` (fetched from the
 `main` branch, which is ahead of the pinned tag on this page) documents a
@@ -362,9 +363,10 @@ including the cloud container, without depending on private-network
 reachability. The threat model to weigh is not "can someone reach port 443";
 it is "can someone get a virtual key", and the key is the control.
 
-Inference paths (`/v1/*`, `/anthropic/*`, `/openai/*`, `/genai/*`) are open
-at the network layer and gated by virtual keys, and `/health` is open and
-unauthenticated because the ALB's health check cannot present a credential.
+Inference paths (`/v1/*`, `/anthropic/*`, `/openai/*`, `/genai/*`,
+`/cursor/*`) are open at the network layer and gated by virtual keys, and
+`/health` is open and unauthenticated because the ALB's health check cannot
+present a credential.
 Everything else — the dashboard, `/api/*`, `/metrics` and every other route the
 gateway registers — is behind `oauth2-proxy`. The rule table in "Protecting the
 admin surface" is the authoritative list, and the commentary there records the
@@ -413,8 +415,9 @@ together either way.
 - `/oauth2/*` → oauth2-proxy (login start, Google callback, sign-out).
 - `/` and `/api/*` → oauth2-proxy, so a browser or a script is authenticated
   before Bifrost sees the request.
-- The four inference prefixes (`/v1/*`, `/anthropic/*`, `/openai/*`,
-  `/genai/*`) → Bifrost directly, so a harness never meets a browser redirect.
+- The five inference prefixes (`/v1/*`, `/anthropic/*`, `/openai/*`,
+  `/genai/*`, `/cursor/*`) → Bifrost directly, so a harness never meets a
+  browser redirect.
   Every route under them is gated by a virtual key: the governance plugin's
   `Evaluate` is the funnel every request pipeline passes through, and
   `client.enforce_auth_on_inference: true` makes a missing or unknown key a
@@ -459,7 +462,7 @@ if a rule adds another.
 
 None of the three is reachable from the internet: the HTTPS listener's default
 action is oauth2-proxy, and the only rules that forward straight to Bifrost are
-the four inference prefixes plus `/health` (`ingress.ts`). `/azure/*` and
+the five inference prefixes plus `/health` (`ingress.ts`). `/azure/*` and
 `/relay/*` therefore land on the proxy's sign-in flow, and
 `/sagemaker_passthrough/*` does too — none of them is in the inference rule's
 path patterns, which are enumerated rather than wildcarded for exactly this
@@ -1896,7 +1899,7 @@ network or a permission can land before the item that creates it.
 
    The HTTPS listener gains four rules, none of which re-points the default
    action: `/oauth2/*` to oauth2-proxy (priority 10), `/` and `/api/*` to
-   oauth2-proxy (20), the four inference prefixes to Bifrost (30), and
+   oauth2-proxy (20), the five inference prefixes to Bifrost (30), and
    `/health` and `/metrics` to Bifrost (40). An unmatched path still falls to
    the oauth2-proxy default, and the only paths that reach the gateway directly
    are the enumerated inference and telemetry ones, so no admin or login path

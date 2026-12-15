@@ -133,8 +133,9 @@ export type TargetGroupSpec = {
  *   and what the "nothing bypasses oauth2-proxy" test asserts against, rather
  *   than relying on a default nobody reads.
  * - The inference prefixes go straight to Bifrost, so a harness never meets a
- *   browser redirect. These are the four provider-shaped paths in the plan's
- *   harness table.
+ *   browser redirect. These are the five provider-shaped paths in the plan's
+ *   harness table (including `/cursor/*` for Cursor's OpenAI-compatible
+ *   adapter).
  * - `/health` also belongs on Bifrost: it is item 12's end-to-end proof through
  *   the ALB, and the ALB's own target-group health check needs it
  *   unauthenticated. It is `docs/bifrost-gateway.md`'s one allowed exception
@@ -168,6 +169,7 @@ export const INFERENCE_PATH_PATTERNS = [
   "/anthropic/*",
   "/openai/*",
   "/genai/*",
+  "/cursor/*",
 ] as const;
 
 /**

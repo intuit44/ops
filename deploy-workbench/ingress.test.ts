@@ -315,7 +315,13 @@ describe("bifrost ingress", () => {
         {
           key: "inference",
           priority: INFERENCE_RULE_PRIORITY,
-          paths: ["/v1/*", "/anthropic/*", "/openai/*", "/genai/*"],
+          paths: [
+            "/v1/*",
+            "/anthropic/*",
+            "/openai/*",
+            "/genai/*",
+            "/cursor/*",
+          ],
           target: "bifrost",
         },
         {
@@ -351,6 +357,7 @@ describe("bifrost ingress", () => {
     assert.deepEqual(
       [...bifrostPaths].sort(),
       [
+        "/cursor/*",
         "/genai/*",
         "/health",
         "/openai/*",
@@ -383,6 +390,7 @@ describe("bifrost ingress", () => {
       "/anthropic/*",
       "/openai/*",
       "/genai/*",
+      "/cursor/*",
     ]);
     assert.deepEqual([...HEALTH_PATH_PATTERNS], ["/health"]);
 
@@ -406,12 +414,15 @@ describe("bifrost ingress", () => {
     // Bifrost bump has to be argued for in this list, which is the review the
     // test exists to force.
     const ALLOWED_DIRECT_TO_BIFROST = [
-      // Inference: the four provider-shaped prefixes the harness table names,
-      // each gated by `client.enforce_auth_on_inference: true`.
+      // Inference: the five provider-shaped prefixes the harness table names,
+      // each gated by `client.enforce_auth_on_inference: true`. `/cursor/*`
+      // is Cursor's adapter; without it the ALB default sends Cursor traffic
+      // to oauth2-proxy Google SSO, which a virtual key cannot pass.
       "/v1/*",
       "/anthropic/*",
       "/openai/*",
       "/genai/*",
+      "/cursor/*",
       // The one allowed exception: the ALB's target-group health check cannot
       // authenticate, and Bifrost whitelists `/health` itself.
       "/health",
@@ -443,7 +454,6 @@ describe("bifrost ingress", () => {
       "/realtime",
       "/agents/a2a/*",
       "/.well-known/*",
-      "/cursor/*",
       "/litellm/*",
       "/cohere/*",
       "/langchain/*",
