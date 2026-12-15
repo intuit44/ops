@@ -458,12 +458,15 @@ describe('agent-swarm model catalogue overlay', () => {
     assert.deepEqual(run.deletes, [])
   })
 
-  it('carries on when the catalogue cannot be read', { skip }, () => {
+  it('says so when the catalogue cannot be read, and still applies the upsert', { skip }, () => {
     // The prune is housekeeping, so it must never be what fails a sync: the row
-    // was already written and the agents are about to be pointed at it.
+    // was already written and the agents are about to be pointed at it. It must
+    // also never be skipped in silence, which is how the retired row comes back.
     const run = runOverlay({ catalog: 'not a catalogue' })
     assert.equal(run.status, SETUP_SCRIPT_EXIT, run.stderr)
     assert.deepEqual(run.deletes, [])
+    assert.match(run.stderr, /could not read the catalogue/)
+    assert.match(run.stderr, /delete it from the model catalogue overlay/)
     assert.equal(run.body?.modelId, US_ROUTER_ID, 'the upsert still happened')
   })
 
