@@ -248,8 +248,25 @@ const record = (value: unknown): Record<string, unknown> =>
  * day, previously `gpt-6.2-sol`) are therefore checked like any other provider's,
  * and any future unmanaged provider is excluded by being named in that list —
  * the check reads the list, not the name `azure`. The alarm-cost argument was
- * never the premise: measured on 2026-12-10 the datasheet did carry a row for
- * `azure/gpt-6.2-sol` (figures marked PROVISIONAL upstream).
+ * never the premise.
+ *
+ * **The Decision-1.1 row was measured on 2026-12-15, and it is priced.** The
+ * public datasheet at `https://getbifrost.ai/datasheet` carries four rows for it
+ * — `azure/Microsoft-Decision-1.1` (the Global Standard one: `max_input_tokens`
+ * 32,768, `input_cost_per_token` 4.2e-8 = $0.042 per 1M input tokens,
+ * `output_cost_per_token` 0, `mode: "decisions"`) plus `azure/us` (4.6e-8),
+ * `azure/eu` (5e-8) and `azure/apac` (5e-8) for the zone uplifts. That satisfies
+ * `hasModelMetadata` (a positive window and a price presence), so the freshness
+ * check finds it enriched and the budget's cost accounting has a rate to apply.
+ * Two caveats worth keeping beside the measurement: the datasheet lookup for a
+ * `DecisionRequest` first looks in `decisions` mode and then falls back to the
+ * `chat` mode (the `azure/Microsoft-Decision-1.1` row is filed under
+ * `decisions`, so the direct lookup hits); and `getBifrost.ai`'s snapshot moves,
+ * so the `pricing-refresh-core.test.ts` assertion that azure is in the served
+ * set and that a missing row would be reported is what catches a later removal.
+ * The row was **not** checked against a live `/v1/decisions` call through the
+ * gateway — that smoke call is still unrun (see `docs/runbooks.md`).
+ *
  * `pricing-refresh-core.test.ts` pins both the empty list and that azure is
  * covered.
  *

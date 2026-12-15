@@ -3809,6 +3809,16 @@ an Azure Budget: an Azure Cost Management budget/alert on the Foundry resource i
 still not built, and the billing-invoice blind spot above is still what remains
 of it.
 
+**The Decision-1.1 price row was measured on 2026-12-15:** the public datasheet
+(`https://getbifrost.ai/datasheet`) carries `azure/Microsoft-Decision-1.1`
+(`max_input_tokens` 32,768, `input_cost_per_token` 4.2e-8 = $0.042 per 1M input
+tokens, `output_cost_per_token` 0, `mode: decisions`), plus `azure/us`,
+`azure/eu` and `azure/apac` rows for the zone uplifts. That is the row the
+gateway's decision lookup (`decisions` mode first) and the budget cost
+accounting use, so the $100 cap has a rate to apply; it has not yet been
+confirmed by a live `/v1/decisions` call through the gateway (see
+`docs/runbooks.md`).
+
 The other side of the same trade is that the **cost column is still a
 prerequisite for the fallback being usable in a budget sense**, independent of
 Azure Budgets: step 6's acceptance requires `usage-export`'s `cost` to be non-zero
