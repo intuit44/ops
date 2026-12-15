@@ -53,10 +53,9 @@ x-worker-env: &worker-env
   # key in swarm config on boot, so only the URL is set here.
   AGENT_FS_API_URL: http://agent-fs:7433
   MEMORY_RATERS: ${MEMORY_RATERS-implicit-citation,explicit-self}
-  # Git and gh authenticate as the GitHub App (delegate-gp[bot]) through the
-  # gh-app-token helper that global-setup-script.sh installs.
-  GITHUB_APP_ID: ${GITHUB_APP_ID:-}
-  GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+  # Git and gh authenticate as the GitHub App (delegate-gp[bot]) through
+  # swarm-github-token, which mints tokens from the API. The App private key is
+  # API-only and never reaches a worker.
   GITHUB_NAME: ${GITHUB_NAME:-delegate-gp[bot]}
   GITHUB_EMAIL: ${GITHUB_EMAIL:-268660869+delegate-gp[bot]@users.noreply.github.com}
   CLICKUP_API_TOKEN: ${CLICKUP_API_TOKEN}
@@ -234,14 +233,19 @@ services:
       # Without this, every untagged reply in a thread Delegate was ever tagged
       # in is routed back to it. DMs and the assistant pane are unaffected.
       - SLACK_THREAD_FOLLOWUP_REQUIRE_MENTION=${SLACK_THREAD_FOLLOWUP_REQUIRE_MENTION:-true}
-      # Inbound GitHub App webhooks. render-env.sh sets GITHUB_DISABLE=false
-      # only when the secret holds the App keys. GITHUB_APP_PRIVATE_KEY is
-      # base64 of the .pem (the API accepts base64 or raw PEM; a multi-line
-      # PEM does not survive .env).
+      # Inbound GitHub App webhooks and worker auth. render-env.sh sets
+      # GITHUB_DISABLE=false only when the secret holds the App keys.
+      # GITHUB_APP_PRIVATE_KEY is base64 of the .pem (the API accepts base64 or
+      # raw PEM; a multi-line PEM does not survive .env).
       - GITHUB_DISABLE=${GITHUB_DISABLE:-true}
       - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET:-}
       - GITHUB_APP_ID=${GITHUB_APP_ID:-}
       - GITHUB_APP_PRIVATE_KEY=${GITHUB_APP_PRIVATE_KEY:-}
+      # GITHUB_APP_REPO_OWNERS serves per-repo installation resolution for the
+      # listed owners; GITHUB_APP_INSTALLATION_ID is the no-repo fallback and
+      # what the worker's swarm-github-token --app-only boot probe resolves.
+      - GITHUB_APP_REPO_OWNERS=${GITHUB_APP_REPO_OWNERS:-thegoodparty}
+      - GITHUB_APP_INSTALLATION_ID=${GITHUB_APP_INSTALLATION_ID:-}
       - GITHUB_BOT_NAME=${GITHUB_BOT_NAME:-}
       - GITHUB_BOT_ALIASES=${GITHUB_BOT_ALIASES:-}
       # grafana-mcp is a compose-internal hostname; the MCP wrapper refuses
