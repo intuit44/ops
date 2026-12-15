@@ -457,6 +457,13 @@ describe("githubActionsPreviewDeploy", () => {
         "aws:RequestTag/Project": "gp-api",
       },
     });
+    assert.deepEqual(webAnswerStatement("TagPreviewWebAnswerGatewayOnCreate").Condition, {
+      StringEquals: {
+        "aws:RequestTag/Environment": "preview",
+        "aws:RequestTag/Project": "gp-api",
+      },
+      Null: { "aws:ResourceTag/Environment": "true" },
+    });
     for (const s of statements) {
       if (s.Sid === "ListPreviewGateways" || s.Sid === "PassPreviewWebAnswerRole") continue;
       if (s.Sid === "CreatePreviewWebAnswerGateway") {

@@ -1971,13 +1971,20 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
       Condition: PREVIEW_RESOURCE_TAG,
     },
     {
-      // Tagging an existing Gateway is never needed: the provider sets both
-      // tags on create in the same request, and Stack teardown uses no tags.
+      // Tag-on-create is part of the CreateGateway request; this never
+      // matches a tagged dev or prod Gateway, so the preview role cannot
+      // relabel one as preview and then delete or invoke it.
       Sid: "TagPreviewWebAnswerGatewayOnCreate",
       Effect: "Allow",
       Action: ["bedrock-agentcore:TagResource"],
       Resource: PREVIEW_GATEWAYS,
-      Condition: PREVIEW_REQUEST_TAGS,
+      Condition: {
+        StringEquals: {
+          "aws:RequestTag/Environment": "preview",
+          "aws:RequestTag/Project": "gp-api",
+        },
+        Null: { "aws:ResourceTag/Environment": "true" },
+      },
     },
     {
       Sid: "ListPreviewGateways",
