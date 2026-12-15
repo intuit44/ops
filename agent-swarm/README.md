@@ -629,6 +629,16 @@ worker loads:
   once models.dev catches up, but models.dev has no `fireworks-us` section, so
   that can never happen and that row is permanent by design.
 
+The upsert only ever adds, so after it succeeds the same script prunes the rows
+an earlier pin left behind: it reads the served catalogue, and deletes every
+`fireworks-us` id other than the one `models.json` defines. That set is exactly
+the overlay rows this script wrote, because models.dev has no `fireworks-us`
+section to contribute one. Without it a release bump would leave the retired
+router in the picker at the retired price, which is the one-model rule failing
+where no test looks. A prune that cannot run is printed to the journal and the
+sync carries on; if one ever fails, delete the row from the model catalogue
+overlay in the dashboard.
+
 A failed overlay write is printed to the journal and the sync carries on
 (`model catalogue overlay: the upsert failed ...`), because the setup script,
 the MCP servers and the runtime model are what make the agents run. The write is
@@ -686,8 +696,10 @@ include them) rather than `avgCostPerTaskUsd` (which does not).
 means minting a new dated US router id with Fireworks and editing
 `host/global-setup-script.sh` and `host/render-env.sh` together, in one PR that
 re-opens the residency and cost decision. Bumping the release (say `1017` to
-`1214`, which this file records) is the same edit; there is no `-latest` US
-router to track it, which is why the dated id is pinned deliberately.
+`1214`, which this file records) is the same edit plus one thing the deploy does
+for you: the overlay row the old pin wrote is pruned on the next sync, so the
+console stops offering it. There is no `-latest` US router to track a release,
+which is why the dated id is pinned deliberately.
 
 `FIREWORKS_API_KEY` is a key in the `DELEGATE_SWARM` secret (see "Where it
 runs"). There is no `ANTHROPIC_API_KEY` in it: no agent runs an Anthropic
