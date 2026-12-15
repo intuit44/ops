@@ -108,8 +108,8 @@ HARNESS_PROVIDER=pi
 # catalog instead of replacing it, so only a separate provider id actually
 # removes the global-id models from the picker. models.json, which defines it,
 # is written by global-setup-script.sh into PI_CODING_AGENT_DIR.
-LEAD_MODEL_OVERRIDE=fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us
-WORKER_MODEL_OVERRIDE=fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us
+LEAD_MODEL_OVERRIDE=fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us
+WORKER_MODEL_OVERRIDE=fireworks-us/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us
 
 LEAD_AGENT_ID=9f8efd62-469d-4067-9dca-24d72b13864b
 CODER_AGENT_ID=458bcd6d-4384-4366-83fa-63072ef55eab

@@ -221,6 +221,33 @@ elif [[ -z "$overlay" || "$overlay" == null ]]; then
   echo "model catalogue overlay: models.json does not define $overlay_provider/$overlay_model; skipped, so the console cannot see its reasoning effort" >&2
 elif out="$(api PUT /api/models-catalog/overlay -d @- <<<"$overlay" 2>&1)"; then
   echo "model catalogue overlay: $overlay_provider/$overlay_model"
+  # The upsert is keyed on (provider, model id) and never removes the row an
+  # earlier pin wrote, and `expiresWhenUpstreamMatches: false` means nothing
+  # else removes it either. So without this, a release bump would leave the
+  # console listing the retired router at the retired price, which is the
+  # one-model rule failing where no test looks. Every id the catalogue serves
+  # under this provider is an overlay row, because models.dev has no
+  # `fireworks-us` section at all, so anything but the current id is stale by
+  # definition. Reported when it cannot run, because a silently skipped prune is
+  # how the retired row comes back: never fatal, the agents are about to be
+  # pointed at the row that was just written.
+  stale=""
+  if ! stale="$(api GET /api/models-catalog \
+      | jq -r --arg p "$overlay_provider" --arg keep "$overlay_model" \
+        '.providers[$p].models // {} | keys[] | select(. != $keep)')"; then
+    stale=""
+    echo "model catalogue overlay: could not read the catalogue, so a retired $overlay_provider row may still be listed at its old price; delete it from the model catalogue overlay in the dashboard, or re-run this script" >&2
+  fi
+  while read -r stale_model; do
+    if [[ -n "$stale_model" ]]; then
+      if jq -n --arg p "$overlay_provider" --arg m "$stale_model" '{provider: $p, modelId: $m}' \
+          | api DELETE /api/models-catalog/overlay -d @- >/dev/null 2>&1; then
+        echo "model catalogue overlay: pruned the retired row $overlay_provider/$stale_model"
+      else
+        echo "model catalogue overlay: could not prune $overlay_provider/$stale_model; delete it from the model catalogue overlay in the dashboard" >&2
+      fi
+    fi
+  done <<<"$stale"
 else
   echo "model catalogue overlay: the upsert failed ($out); the agents still run, but the console will show no reasoning effort for $LEAD_MODEL. Re-run this script to retry." >&2
 fi

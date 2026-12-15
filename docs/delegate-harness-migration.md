@@ -111,6 +111,15 @@ per future provider. Under the AI SDK there is no catalog to correct at all: the
 delegate's own table because it was always delegate's number to state, not because a harness got it
 wrong.
 
+> **Amendment (2026-12-15, swarm pin moved to `1214`).** The price-block bullet above is still the
+right description of the workaround, and its arithmetic has moved: `agent-swarm/host/global-setup-script.sh`
+now prices `deepseek-v4p1-flash-1214-us` at $0.225 / $0.0045 / $0.90, and pi's catalog carries
+**no entry for that release at all** (checked across 1.5.2 to 1.7.0), so the block is the only price a
+session reports rather than a correction of pi's. The `.3 / .006 / 1.2` figures it does carry belong
+to the `-1017` entries and are that release's global rate. Nothing in `delegate/` changes with it:
+this plan's own Fireworks row stays `1017`, and `delegate/pricing/models.json` gains a `1214` row
+beside it rather than replacing it.
+
 ### The org-consistency tension is real, and this plan chooses the org
 
 The old plan had one stack-consistency argument — one harness in the repo rather than two, because
@@ -546,6 +555,13 @@ silently undo a split it already ships.
   provider (`agent-swarm/host/global-setup-script.sh`). So pointing all four agents at it does not
   preserve the split; it collapses both tiers onto one model. That is a change nobody asked for and
   Stage C would not notice, because it only looks at the aggregate.
+
+  > **Amendment (2026-12-15).** The id in this bullet is now
+  `accounts/fireworks/routers/deepseek-v4p1-flash-1214-us`, and it is still the only entry in that
+  provider. The release moved because Fireworks halved its price on it and this repo's gateway
+  already serves it (`docs/bifrost-gateway.md`, "Inference residency"); the argument above does not
+  depend on which dated release is pinned, only on there being exactly one.
+
 - **The two tiers do different work, and only one of them is a formatting risk.** The orchestrator
   produces the structured verdict through `outputFormat` (`pr-reviewer.ts:236`) against
   `REVIEW_OUTPUT_JSON_SCHEMA`, which is the schema the whole conformance question turns on. The

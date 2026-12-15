@@ -126,6 +126,7 @@ describe("the price table", () => {
       "claude-opus-5-5",
       "claude-sonnet-5-5",
       "fireworks:deepseek-v4p1-flash-1017-us",
+      "fireworks:deepseek-v4p1-flash-1214-us",
     ]);
     for (const id of ["claude-opus-5-5", "claude-sonnet-5-5"]) {
       const rates = priceTable.models[id];

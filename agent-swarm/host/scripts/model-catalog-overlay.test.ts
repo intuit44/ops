@@ -27,7 +27,9 @@ import * as path from 'node:path'
  *    thinking fields, and they still resolve to a real effort level, and
  * 2. the row `sync-agent-config.sh` sends is DERIVED from that heredoc rather
  *    than restated beside it, so editing the model's `thinkingLevelMap`
- *    cannot leave a stale effort list behind in the console.
+ *    cannot leave a stale effort list behind in the console, and
+ * 3. the row an earlier pin left behind is pruned once the upsert lands, so a
+ *    release bump does not leave the retired router in the picker.
  *
  * Everything here reads local files and runs the shell the deploy runs; no
  * network, no swarm.
@@ -38,7 +40,7 @@ const SETUP_SCRIPT = path.join(HOST_DIR, 'global-setup-script.sh')
 const SYNC_AGENT_CONFIG = path.join(HOST_DIR, 'sync-agent-config.sh')
 const RENDER_ENV = path.join(HOST_DIR, 'render-env.sh')
 
-const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-us'
+const US_ROUTER_ID = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-us'
 const PROVIDER_ID = 'fireworks-us'
 
 /** pi's thinking levels, in pi's order (`@earendil-works/pi-ai`'s `EXTENDED_THINKING_LEVELS`). */
@@ -154,19 +156,32 @@ type OverlayRun = {
   body?: Record<string, unknown>
   /** The body exactly as it went on the wire, for the idempotency check. */
   raw?: string
+  /** One parsed body per DELETE, in the order the block sent them. */
+  deletes: Record<string, unknown>[]
 }
 
 /**
  * Runs the deploy's overlay block against a copy of the setup script, with
  * `api` stubbed to record the body instead of reaching the swarm. `setup`
- * replaces `global-setup-script.sh` for the mutation test.
+ * replaces `global-setup-script.sh` for the mutation test, and `catalog` is
+ * what a GET of the served catalogue answers, so the prune can be exercised.
  */
-const runOverlay = (opts: { setup?: string; apiFails?: boolean } = {}): OverlayRun => {
+const runOverlay = (
+  opts: { setup?: string; apiFails?: boolean; catalog?: unknown } = {},
+): OverlayRun => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'model-catalog-overlay-'))
   try {
     const setup = path.join(dir, 'global-setup-script.sh')
     fs.writeFileSync(setup, opts.setup ?? read(SETUP_SCRIPT))
     const bodyFile = path.join(dir, 'body.json')
+    const deleteFile = path.join(dir, 'deletes.jsonl')
+    const catalogFile = path.join(dir, 'catalog.json')
+    fs.writeFileSync(
+      catalogFile,
+      JSON.stringify(
+        opts.catalog ?? { providers: { [PROVIDER_ID]: { models: { [US_ROUTER_ID]: {} } } } },
+      ),
+    )
     const harness = path.join(dir, 'harness.sh')
     fs.writeFileSync(
       harness,
@@ -176,7 +191,11 @@ const runOverlay = (opts: { setup?: string; apiFails?: boolean } = {}): OverlayR
         // would not satisfy the assertion below.
         `LEAD_MODEL=${deployedModel()}`,
         'api() {',
-        `  cat >${JSON.stringify(bodyFile)}`,
+        '  case "$1" in',
+        `    PUT) cat >${JSON.stringify(bodyFile)} ;;`,
+        `    DELETE) jq -c . >>${JSON.stringify(deleteFile)} ;;`,
+        `    GET) cat ${JSON.stringify(catalogFile)} ;;`,
+        '  esac',
         `  return ${opts.apiFails ? 22 : 0}`,
         '}',
         shellFunction(read(SYNC_AGENT_CONFIG), 'model_catalog_overlay_body'),
@@ -190,12 +209,17 @@ const runOverlay = (opts: { setup?: string; apiFails?: boolean } = {}): OverlayR
       env: { PATH: process.env.PATH ?? '', TMPDIR: dir },
     })
     const raw = fs.existsSync(bodyFile) ? fs.readFileSync(bodyFile, 'utf8') : undefined
+    const deletes = (fs.existsSync(deleteFile) ? fs.readFileSync(deleteFile, 'utf8') : '')
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
     return {
       status: result.status,
       stdout: result.stdout ?? '',
       stderr: result.stderr ?? '',
       raw,
       body: raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined,
+      deletes,
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -372,8 +396,8 @@ describe('agent-swarm model catalogue overlay', () => {
         `${key} is not an overlay pricing field`,
       )
     }
-    assert.equal(pricing.input, 0.45)
-    assert.equal(pricing.output, 1.8)
+    assert.equal(pricing.input, 0.225)
+    assert.equal(pricing.output, 0.9)
   })
 
   it('records, beside the price, that it cannot change accounting', () => {
@@ -409,6 +433,41 @@ describe('agent-swarm model catalogue overlay', () => {
     assert.equal(first.raw, second.raw)
     assert.equal(SETUP_SCRIPT_EXIT, first.status)
     assert.match(read(SYNC_AGENT_CONFIG), /api PUT \/api\/models-catalog\/overlay/)
+  })
+
+  it('prunes the row an earlier pin left behind', { skip }, () => {
+    // Why this exists: the upsert only ever adds, and the row carries
+    // `expiresWhenUpstreamMatches: false`, so a release bump would leave the
+    // retired router in the picker at the retired price with no test failing.
+    // Every id served under `fireworks-us` is an overlay row (models.dev has no
+    // such section), so the served catalogue is where a stale row is visible.
+    const retired = 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-us'
+    const run = runOverlay({
+      catalog: { providers: { [PROVIDER_ID]: { models: { [US_ROUTER_ID]: {}, [retired]: {} } } } },
+    })
+    assert.equal(run.status, SETUP_SCRIPT_EXIT, run.stderr)
+    assert.deepEqual(run.deletes, [{ provider: PROVIDER_ID, modelId: retired }])
+    assert.match(run.stdout, /pruned the retired row/)
+  })
+
+  it('deletes nothing when the catalogue already lists only the current model', { skip }, () => {
+    // The common case: every deploy after the first. A prune that fired here
+    // would delete the row it just wrote.
+    const run = runOverlay()
+    assert.equal(run.status, SETUP_SCRIPT_EXIT, run.stderr)
+    assert.deepEqual(run.deletes, [])
+  })
+
+  it('says so when the catalogue cannot be read, and still applies the upsert', { skip }, () => {
+    // The prune is housekeeping, so it must never be what fails a sync: the row
+    // was already written and the agents are about to be pointed at it. It must
+    // also never be skipped in silence, which is how the retired row comes back.
+    const run = runOverlay({ catalog: 'not a catalogue' })
+    assert.equal(run.status, SETUP_SCRIPT_EXIT, run.stderr)
+    assert.deepEqual(run.deletes, [])
+    assert.match(run.stderr, /could not read the catalogue/)
+    assert.match(run.stderr, /delete it from the model catalogue overlay/)
+    assert.equal(run.body?.modelId, US_ROUTER_ID, 'the upsert still happened')
   })
 
   it('reports a failed write and leaves the rest of the sync running', { skip }, () => {
