@@ -1511,6 +1511,24 @@ export const githubActionsPulumiPlan: PolicyDocument = {
   ],
 };
 
+const PREVIEW_ROLES = "arn:aws:iam::333022194791:role/gp-pr-*";
+const PREVIEW_GATEWAYS = "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*";
+
+// Every resource a preview stack creates carries these, from the stack's
+// `aws:defaultTags` in omni's `infra-cli.ts`. Required on create so a new
+// resource cannot be born outside the tag scope, and required on everything
+// after so a dev or prod resource cannot be modified through it.
+const PREVIEW_REQUEST_TAGS = {
+  StringEquals: {
+    "aws:RequestTag/Environment": "preview",
+    "aws:RequestTag/Project": "gp-api",
+  },
+};
+
+const PREVIEW_RESOURCE_TAG = {
+  StringEquals: { "aws:ResourceTag/Environment": "preview" },
+};
+
 // ---------------------------------------------------------------------------
 // The gp-api preview role boundary (step 6a of docs/deploy-role-trust.md)
 //
@@ -1687,6 +1705,13 @@ export const gpApiPreviewRoleBoundary: PolicyDocument = {
       Resource: "arn:aws:bedrock-agentcore:us-west-2:aws:browser/aws.browser.v1",
     },
     agentCoreWebSearch,
+    {
+      Sid: "AgentCorePreviewWebAnswer",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:InvokeGateway"],
+      Resource: "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
+      Condition: PREVIEW_RESOURCE_TAG,
+    },
     {
       // Cross-region profiles need access to their backing models. Keep the
       // ceiling independent of the models and product profiles in use.
@@ -1869,23 +1894,6 @@ const pulumiBackendStackStatements = (
   },
 ];
 
-const PREVIEW_ROLES = "arn:aws:iam::333022194791:role/gp-pr-*";
-
-// Every resource a preview stack creates carries these, from the stack's
-// `aws:defaultTags` in omni's `infra-cli.ts`. Required on create so a new
-// resource cannot be born outside the tag scope, and required on everything
-// after so a dev or prod resource cannot be modified through it.
-const PREVIEW_REQUEST_TAGS = {
-  StringEquals: {
-    "aws:RequestTag/Environment": "preview",
-    "aws:RequestTag/Project": "gp-api",
-  },
-};
-
-const PREVIEW_RESOURCE_TAG = {
-  StringEquals: { "aws:ResourceTag/Environment": "preview" },
-};
-
 // The shared preview ALB is owned by gp-api's dev stack and tagged
 // `Environment=dev`, so its listener is reached by name, not by tag. Every
 // rule on it routes a `*.preview.goodparty.org` host to a preview.
@@ -1910,6 +1918,70 @@ const NETWORK = [
   "arn:aws:ec2:us-west-2:333022194791:subnet/*",
   "arn:aws:ec2:us-west-2:333022194791:route-table/*",
 ];
+
+// The preview deploy role's own document is nearly at the inline quota. Browser
+// sessions and web search remain on its boundary; per-PR Web Answer Gateways
+// live in a separate managed policy.
+export const githubActionsPreviewWebAnswer: PolicyDocument = {
+  Version: "2012-10-17",
+  Statement: [
+    {
+      Sid: "PassPreviewWebAnswerRole",
+      Effect: "Allow",
+      Action: ["iam:PassRole"],
+      Resource: PREVIEW_ROLES,
+      Condition: {
+        StringEquals: {
+          "iam:PassedToService": "bedrock-agentcore.amazonaws.com",
+          "aws:RequestTag/Environment": "preview",
+          "aws:RequestTag/Project": "gp-api",
+        },
+      },
+    },
+    {
+      Sid: "CreatePreviewWebAnswerGateway",
+      Effect: "Allow",
+      Action: [
+        "bedrock-agentcore:CreateGateway",
+        "bedrock-agentcore:TagResource",
+      ],
+      Resource: PREVIEW_GATEWAYS,
+      Condition: PREVIEW_REQUEST_TAGS,
+    },
+    {
+      Sid: "ManagePreviewWebAnswerGateway",
+      Effect: "Allow",
+      Action: [
+        "bedrock-agentcore:CreateGatewayTarget",
+        "bedrock-agentcore:UpdateGatewayTarget",
+        "bedrock-agentcore:DeleteGatewayTarget",
+        "bedrock-agentcore:SynchronizeGatewayTargets",
+        "bedrock-agentcore:UpdateGateway",
+        "bedrock-agentcore:GetGateway",
+        "bedrock-agentcore:GetGatewayTarget",
+        "bedrock-agentcore:ListGatewayTargets",
+        "bedrock-agentcore:TagResource",
+        "bedrock-agentcore:UntagResource",
+        "bedrock-agentcore:ListTagsForResource",
+      ],
+      Resource: PREVIEW_GATEWAYS,
+      Condition: PREVIEW_RESOURCE_TAG,
+    },
+    {
+      Sid: "ListPreviewGateways",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:ListGateways"],
+      Resource: "*",
+    },
+    {
+      Sid: "DeletePreviewWebAnswerGateway",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:DeleteGateway"],
+      Resource: PREVIEW_GATEWAYS,
+      Condition: PREVIEW_RESOURCE_TAG,
+    },
+  ],
+};
 
 export const githubActionsPreviewDeploy: PolicyDocument = {
   Version: "2012-10-17",

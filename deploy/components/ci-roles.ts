@@ -30,6 +30,7 @@ import {
   gpApiPreviewRoleBoundary,
   githubActionsPreviewDeploy,
   githubActionsPreviewDeployTrust,
+  githubActionsPreviewWebAnswer,
   PULL_REQUEST_JOBS_POLICY_NAME,
   githubActionsPullRequestJobs,
 } from "./ci-roles/policies";
@@ -427,6 +428,24 @@ export const createCiRoles = () => {
     { dependsOn: [pullRequestJobsPolicy, pullRequestJobsAttachment] },
   );
 
+  const previewWebAnswerPolicy = new aws.iam.Policy(
+    "githubActionsPreviewWebAnswer",
+    {
+      name: "GitHubActionsPreviewWebAnswer",
+      description:
+        "Create and remove one tagged AgentCore Web Answer Gateway per gp-api preview.",
+      policy: JSON.stringify(githubActionsPreviewWebAnswer),
+    },
+  );
+
+  const previewWebAnswerAttachment = new aws.iam.RolePolicyAttachment(
+    "githubActionsPreviewWebAnswerAttachment",
+    {
+      role: previewDeployRole.name,
+      policyArn: previewWebAnswerPolicy.arn,
+    },
+  );
+
   // For gp-ai's pull request Terraform plan, which reads whatever its dev
   // roots manage, as on the plan role. Attached only after the denies in
   // `githubActionsPullRequestJobs` are in place, so the role never holds
@@ -434,7 +453,14 @@ export const createCiRoles = () => {
   new aws.iam.RolePolicyAttachment(
     "githubActionsPreviewDeployReadOnlyAttachment",
     { role: previewDeployRole.name, policyArn: READ_ONLY_ACCESS_ARN },
-    { dependsOn: [pullRequestJobsPolicy, pullRequestJobsAttachment] },
+    {
+      dependsOn: [
+        pullRequestJobsPolicy,
+        pullRequestJobsAttachment,
+        previewWebAnswerPolicy,
+        previewWebAnswerAttachment,
+      ],
+    },
   );
 
   const webSearchPolicy = new aws.iam.Policy("githubActionsWebSearch", {
@@ -467,6 +493,8 @@ export const createCiRoles = () => {
   return {
     ...scopedCiRoles,
     gpApiPreviewBoundary,
+    previewWebAnswerPolicy,
+    previewWebAnswerAttachment,
     deployRole,
     deployPolicy,
     webSearchPolicy,

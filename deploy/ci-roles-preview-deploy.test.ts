@@ -4,6 +4,7 @@ import {
   GP_API_PREVIEW_ROLE_BOUNDARY_ARN,
   githubActionsPreviewDeploy,
   githubActionsPreviewDeployTrust,
+  githubActionsPreviewWebAnswer,
   githubActionsPullRequestJobs,
 } from "./components/ci-roles/policies";
 
@@ -427,6 +428,46 @@ describe("githubActionsPreviewDeploy", () => {
       if (named.length === 0) continue;
       assert.match(s.Sid ?? "", /^Diff/, `not preview: ${named.join(", ")}`);
     }
+  });
+
+  it("gives each preview one tagged us-east-1 Web Answer Gateway and nothing else", () => {
+    const statements = githubActionsPreviewWebAnswer.Statement;
+    const pass = statements.find((s) => s.Sid === "PassPreviewWebAnswerRole");
+    assert.ok(pass && "Action" in pass && asList(pass.Action).includes("iam:PassRole"));
+    assert.deepEqual(asList(pass.Resource), ["arn:aws:iam::333022194791:role/gp-pr-*"]);
+    assert.deepEqual(pass.Condition, {
+      StringEquals: {
+        "iam:PassedToService": "bedrock-agentcore.amazonaws.com",
+        "aws:RequestTag/Environment": "preview",
+        "aws:RequestTag/Project": "gp-api",
+      },
+    });
+    const webAnswerStatement = (sid: string) => {
+      const found = githubActionsPreviewWebAnswer.Statement.find((s) => s.Sid === sid);
+      assert.ok(found, `no statement with Sid ${sid}`);
+      return found;
+    };
+    const create = webAnswerStatement("CreatePreviewWebAnswerGateway");
+    assert.deepEqual(asList(create.Resource), [
+      "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
+    ]);
+    assert.deepEqual(create.Condition, {
+      StringEquals: {
+        "aws:RequestTag/Environment": "preview",
+        "aws:RequestTag/Project": "gp-api",
+      },
+    });
+    for (const s of statements) {
+      if (s.Sid === "ListPreviewGateways" || s.Sid === "PassPreviewWebAnswerRole") continue;
+      assert.deepEqual(asList(s.Resource), [
+        "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
+      ]);
+      assert.deepEqual(s.Condition?.StringEquals?.["aws:ResourceTag/Environment"] ?? s.Condition?.StringEquals?.["aws:RequestTag/Environment"], "preview");
+    }
+    assert.deepEqual(asList(webAnswerStatement("DeletePreviewWebAnswerGateway").Action), [
+      "bedrock-agentcore:DeleteGateway",
+    ]);
+    assert.ok(JSON.stringify(githubActionsPreviewWebAnswer).length < 6144);
   });
 
   // Role inline policies share a 10,240 character quota, counted without
