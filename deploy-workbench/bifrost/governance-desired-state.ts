@@ -157,7 +157,7 @@ export const UNMANAGED_PROVIDERS = ["azure"] as const;
  * accepted and stored as `azure`. An exact match here would therefore be a
  * guard with a one-character hole: the check would pass and the gateway would
  * normalise the name into the thing the check exists to refuse. Measured on the
- * pinned image (`v2.7.0`) on 2026-12-10: `" azure "` was accepted and stored
+ * pinned image at the time (`v2.7.0`) on 2026-12-10: `" azure "` was accepted and stored
  * as `azure`, while `"Azure"` was refused with `400 invalid provider name`.
  *
  * That asymmetry is why the match is not case-folded. The gateway's own

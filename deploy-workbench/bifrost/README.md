@@ -95,7 +95,7 @@ its own. Those secrets are written to Secrets Manager out of band (phase 2 item
 
 `config.json` is the deployment's declarative Bifrost configuration, authored
 against `transports/config.schema.json` at the pinned upstream tag
-`maximhq/bifrost:v2.7.0` (`deploy-workbench/bifrost-image.ts`), not the docs at
+`maximhq/bifrost:v2.9.1` (`deploy-workbench/bifrost-image.ts`), not the docs at
 a later tag. It holds:
 
 - **The stores.** `config_store` and `logs_store` both point at the RDS
@@ -158,7 +158,7 @@ a later tag. It holds:
   image matters for this half too — at `v2.3.0` the Bedrock converter dropped a
   top-level `cache_control` instead of emitting a `cachePoint`
   (maximhq/bifrost#8541), so the block only does anything on the pinned
-  `v2.7.0`. See "Prompt caching" in [`docs/bifrost-gateway.md`](../../docs/bifrost-gateway.md).
+  `v2.9.1`. See "Prompt caching" in [`docs/bifrost-gateway.md`](../../docs/bifrost-gateway.md).
 - **Client settings.** Inference auth is enforced
   (`enforce_auth_on_inference: true`), direct provider keys are refused
   (`allow_direct_keys: false`), content logging is off with no per-request
@@ -208,7 +208,7 @@ a later tag. It holds:
 - **The first-run claim.** Top-level `"setup_token":
   "env.BIFROST_SETUP_TOKEN"` (phase 2 item 11). It is top-level and not under
   `governance` because that is where `transports/config.schema.json` puts it at
-  `v2.7.0`, and `resolveSetupToken` also reads the `BIFROST_SETUP_TOKEN`
+  `v2.9.1`, and `resolveSetupToken` also reads the `BIFROST_SETUP_TOKEN`
   environment variable when the file does not set one. The value is a
   credential: a reference only, never a literal, and the test fails if one
   appears.
@@ -254,8 +254,9 @@ constructs HTTP clients and copies the network config, and
 inside `getAzureAuthHeaders`, which a request drives. A sentinel therefore boots
 healthy and fails at the first request, which is what the boot below shows.
 
-**Booted, not just read.** 2026-12-10, the pinned image
-(`maximhq/bifrost:v2.7.0`, arm64 manifest) was extracted and run natively
+**Booted, not just read.** 2026-12-10, the then-pinned image
+(`maximhq/bifrost:v2.7.0`, arm64 manifest; the pin has since moved to `v2.9.1`
+and this boot has not been repeated on it) was extracted and run natively
 against this `config.json` with the three `AZURE_*` variables set to the
 sentinel and both stores pointed at local SQLite (no Postgres in the sandbox;
 nothing in provider construction depends on the store backend). Results:
