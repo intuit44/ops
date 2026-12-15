@@ -339,9 +339,11 @@ uniform and a mistake is uniform:
   impose provider-level limits that act as the stopgap, and a number chosen
   before there is any usage data is as likely to starve a person mid-task as to
   catch anything. **Amended:** per-provider budgets are now in the template. The
-  `bedrock` entry carries `[{ "max_limit": 1500, "reset_duration": "1M" }]` and
-  the `fireworks` entry carries none, so per-person Bedrock spend is capped at
-  $1500 a calendar month and DeepSeek stays uncapped
+  `bedrock` entry carries `[{ "max_limit": 1500, "reset_duration": "1M" }]`, the
+  `azure` entry carries `[{ "max_limit": 100, "reset_duration": "1M" }]` (added
+  2026-12-15 with the Microsoft-Decision-1.1 deployment), and the `fireworks`
+  entry carries none, so per-person Bedrock spend is capped at $1500 and Azure
+  at $100 a calendar month and DeepSeek stays uncapped
   ([`bifrost-reconciler.md`](./bifrost-reconciler.md), decision 18). The
   argument that expired is the same one and at the same time as the key-level
   reversal: the log store has a quarter of per-request cost keyed by virtual key,

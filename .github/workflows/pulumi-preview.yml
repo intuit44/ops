@@ -258,8 +258,8 @@ jobs:
           # Without it `deploy.sh` takes its `else` branch, sets
           # `azure-native:createDeployments false`, the program builds an empty
           # deployment list, and the plan announces deleting the live
-          # `gpt-6.2-sol` deployment — a preview that reads as an outage.
-          # The same value the deploy workflow pins (`deploy-azure.yml`).
+          # `Microsoft-Decision-1.1` deployment — a preview that reads as an
+          # outage. The same value the deploy workflow pins (`deploy-azure.yml`).
           AZURE_CREATE_DEPLOYMENTS: "1"
           # The ARM provider's credential, and the one input `deploy.sh` cannot
           # supply: it configures `azuread` for OIDC but leaves `azure-native`

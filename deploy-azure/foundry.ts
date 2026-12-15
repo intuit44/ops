@@ -147,10 +147,12 @@ export const foundryOwnerRoleId = (subscriptionId: pulumi.Input<string>) =>
  * Every figure below is in TPM, and the constant's name says which side of the
  * conversion it is on.
  *
- * `250` is the whole of what this subscription holds, and that is deliberate
- * rather than a round number. The `WorkBench` subscription is on Foundry
- * **Tier 1** (auto-upgraded 2026-12-07, §3.2b) and its allocation for
- * `gpt-6.2-sol` on `GlobalStandard` is 250,000 TPM, so `250` takes all of it:
+ * `250` is kept from the earlier deployment and sits well inside what the
+ * subscription holds. The `WorkBench` subscription is on Foundry **Tier 1**
+ * (auto-upgraded 2026-12-07, §3.2b) and Microsoft-Decision-1.1's Tier 1 quota
+ * is 2,160,000 TPM (2,160 RPM), so 250,000 TPM is roughly a ninth of the
+ * shared pool; the previous deployment's GPT-6.2 Sol quota was 250,000 TPM on
+ * `GlobalStandard`, which is the figure this constant was originally sized to.
  *
  * - **`GlobalStandard` bills per token consumed, not per TPM reserved.** The
  *   capacity is a ceiling Azure enforces, not a purchase, so an allocation that
@@ -158,18 +160,20 @@ export const foundryOwnerRoleId = (subscriptionId: pulumi.Input<string>) =>
  *   the reservation is the billing, and this is not that.
  * - **The pool is per model and version**, not per subscription: Microsoft's
  *   quota page says deployments of the same model and version share one pool
- *   across all regions in a subscription. Taking all of Sol's does not take any
- *   of the §5.2 classes that have not been deployed yet.
+ *   across all regions in a subscription. Taking part of Decision 1.1's pool
+ *   does not take any of the §5.2 classes that have not been deployed yet.
  * - **`WorkBench` is dedicated to this purpose**, per the engineer: it is the
  *   inner-loop subscription, not a product one, so nothing with a product's
- *   claim on capacity is drawing on Sol's pool. §3.2a keeps the quota-isolation
- *   argument anyway, because that argument is about ownership — the pool is
- *   shared by construction, and a future workload in `WorkBench` draws on it.
+ *   claim on capacity is drawing on the same pool. §3.2a keeps the
+ *   quota-isolation argument anyway, because that argument is about ownership —
+ *   the pool is shared by construction, and a future workload in `WorkBench`
+ *   draws on it.
  *
- * The engineer's measured peak is about 220 tokens/second, or roughly 13,200
- * TPM, so this is some 19x headroom over the load it is being sized for. That
- * is the argument for taking the pool rather than a fraction of it: a fallback
- * that rate-limits is not a fallback.
+ * The engineer's measured peak for the gateway back then was about 220
+ * tokens/second, or roughly 13,200 TPM, so this is some 19x headroom over the
+ * load it is being sized for. That is the argument for taking a generous
+ * fraction of the pool rather than a token amount: a fallback that rate-limits
+ * is not a fallback.
  *
  * Capacity is mutable in place — unlike the deployment's SKU name, which §4
  * makes a new deployment — so a figure that needs revisiting is a one-line
@@ -340,7 +344,11 @@ export const createFoundry = ({
             },
             properties: {
               model: {
-                format: "OpenAI",
+                // `entry.format`: "OpenAI" for the Azure OpenAI family,
+                // "Microsoft" for Microsoft's specialised models such as
+                // Microsoft-Decision-1.1. Azure rejects a deployment whose
+                // format does not match the model's.
+                format: entry.format,
                 name: entry.model,
                 version: entry.version,
               },

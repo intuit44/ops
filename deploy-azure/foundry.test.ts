@@ -112,29 +112,36 @@ describe("the three Foundry lists partition the served classes", () => {
     assert.deepEqual(extra, [], `listed but not served: ${extra.join(", ")}`);
   });
 
-  // Step 4 ships exactly one deployment. A second entry here before its
-  // promotion PR is a deployment nobody reviewed the cost or the quota for.
-  it("starts with exactly one deployment", () => {
-    assert.deepEqual(foundryDeploymentNames(), ["gpt-6.2-sol"]);
+  // One deployment, and since 2026-12-15 it is the specialised
+  // Microsoft-Decision-1.1 rather than a chat class. A second entry here
+  // before its promotion PR is a deployment nobody reviewed the cost or the
+  // quota for.
+  it("ships the specialised Decision-1.1 deployment", () => {
+    assert.deepEqual(foundryDeploymentNames(), ["Microsoft-Decision-1.1"]);
   });
 
   // `covers: null` is for a specialised model reachable only by its own request
-  // type. Nothing here sends one yet, so a null today would be dead config.
-  it("has no specialised entry yet", () => {
+  // type. On 2026-12-15 the one deployment became exactly that: Decision 1.1
+  // answers `/v1/decisions`, not chat. Only a `covers: null` entry may carry the
+  // `specialised` verdict, and vice versa.
+  it("marks the deployment specialised with covers: null", () => {
     for (const entry of FOUNDRY_DEPLOYMENTS) {
-      assert.notEqual(entry.covers, null, `${entry.deployment} has no served class`);
+      assert.equal(entry.covers, null, `${entry.deployment} has a served class`);
+      assert.equal(entry.verdict, "specialised", `${entry.deployment} is not specialised`);
     }
   });
 
   // §9: step 7 does not close until this is empty or every remaining entry has
-  // moved to the gap list with an accepted reason.
-  it("declares the four classes still waiting for a deployment", () => {
+  // moved to the gap list with an accepted reason. `openai.gpt-6.2-sol` joined
+  // on 2026-12-15 when its deployment was deprovisioned for Decision 1.1.
+  it("declares the five classes still waiting for a deployment", () => {
     assert.deepEqual(
       FOUNDRY_PENDING.map(({ covers }) => covers).sort(),
       [
         "accounts/fireworks/models/deepseek-v4p1-flash-1214-us",
         "moonshotai.kimi-k3.1",
         "openai.gpt-6.1-terra",
+        "openai.gpt-6.2-sol",
         "xai.grok-4.7",
       ],
     );
@@ -374,7 +381,7 @@ describe("the deployment is the plan's decision of record", () => {
 
     const tpm = DEPLOYMENT_CAPACITY_TPM_THOUSANDS * 1_000;
     assert.ok(tpm > 0, "capacity 0 is rejected by Azure");
-    assert.equal(tpm, 250_000, "WorkBench's whole allocation for gpt-6.2-sol (Tier 1)");
+    assert.equal(tpm, 250_000, "the 250k TPM capacity kept from the Sol deployment");
 
     // ~220 tokens/second measured, so 220 * 60 = 13,200 TPM. Below twice that,
     // the fallback throttles at the load it exists to absorb.
@@ -394,7 +401,26 @@ describe("the deployment is the plan's decision of record", () => {
   it("pins the model version and refuses auto-upgrade", () => {
     assert.match(FOUNDRY_CODE, /versionUpgradeOption:\s*DeploymentModelVersionUpgradeOption\.NoAutoUpgrade/);
     for (const entry of FOUNDRY_DEPLOYMENTS) {
-      assert.match(entry.version, /^\d{4}-\d{2}-\d{2}$/, `${entry.deployment} has no pinned version`);
+      // A dated snapshot for a chat model; `Microsoft-Decision-1.1`'s catalogue
+      // version is the bare `1`. Both are a pinned literal rather than omitted.
+      assert.match(entry.version, /^\d+(\.\d+)*$|^\d{4}-\d{2}-\d{2}$/, `${entry.deployment} has no pinned version`);
+    }
+  });
+
+  // The deployment `format` is part of the model identity: Azure rejects
+  // a Microsoft-Decision deployment declared as `OpenAI`, and vice versa.
+  it("takes the format from the entry, not a hard-coded OpenAI", () => {
+    assert.match(FOUNDRY_CODE, /format:\s*entry\.format/);
+    assert.equal(
+      /format:\s*"OpenAI"/.test(FOUNDRY_CODE),
+      false,
+      "the deployment format is per-model now; Decision 1.1 is format Microsoft",
+    );
+    for (const entry of FOUNDRY_DEPLOYMENTS) {
+      assert.ok(
+        entry.format === "OpenAI" || entry.format === "Microsoft",
+        `${entry.deployment} has an unexpected format ${String(entry.format)}`,
+      );
     }
   });
 

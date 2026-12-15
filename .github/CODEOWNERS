@@ -112,20 +112,22 @@
 # `deploy-workbench/` is de-owned, and the managed-key guard inside it is not.
 # Step 5 of `docs/foundry-backup-provider.md` re-owned the directory and nine
 # files, on 2026-12-10, and the reason is that the guard is not an enforcement
-# layer: Bifrost refuses an Azure request on its own, and what has to survive a
-# merge is the set of files that decide which `provider_configs` a managed key
-# is given. `UNMANAGED_PROVIDERS` and the override refusal live in
-# `bifrost/governance-desired-state.ts`; the template and the overrides document
-# are its two inputs; `bifrost/vk-mint-core.ts` and `bifrost/vk-janitor-core.ts`
-# compose and send them; the two Lambda modules decide which entry point runs;
-# and `index.ts` is the only call site of `createBifrostGovernanceParameters`.
+# layer: Bifrost refuses an unpermitted provider request on its own, and what
+# has to survive a merge is the set of files that decide which
+# `provider_configs` and budgets a managed key is given. `UNMANAGED_PROVIDERS`
+# and the override refusal live in `bifrost/governance-desired-state.ts`; the
+# template and the overrides document are its two inputs; `bifrost/vk-mint-core.ts`
+# and `bifrost/vk-janitor-core.ts` compose and send them; the two Lambda modules
+# decide which entry point runs; and `index.ts` is the only call site of
+# `createBifrostGovernanceParameters`.
 #
-# Without the re-own there is a two-PR route to Azure in every managed key with
-# no human review in either: delete the refusal, then add `azure` to
-# `governance-overrides.json`, or delete the template's disjointness assertion
-# and add it there instead. Neither PR would touch the validator if the guard
-# were the only thing owned, and the janitor re-sends the template composed into
-# every key on every tick — so "maintained", not merely "survived".
+# Without the re-own a PR could delete the refusal, or the template's budget and
+# model assertions, and change every managed key with no human review in either.
+# The janitor re-sends the template composed into every key on every tick — so
+# "maintained", not merely "survived". (As of 2026-12-15 `azure` is a managed
+# provider with its own entry and $100/month budget, and `UNMANAGED_PROVIDERS`
+# is empty; the guard machinery and this carve-out stay for what the template
+# and overrides decide.)
 #
 # The `deploy-workbench/` root is deliberately *not* re-owned whole: that would
 # reverse the 2026-10-29 de-own for the whole project, which this plan has no
@@ -149,9 +151,9 @@
 #   that hole: `.github/` stays on the opt-out list's other side and the default
 #   `*` owns every workflow here, so changing which commands the job runs still
 #   needs a human. The runtime refusal is what makes the owner-less pair fail
-#   closed instead of giving every key Azure, and it is the reason the plan's
-#   "no managed key reaches this provider" holds without depending on this file
-#   being complete.
+#   closed instead of giving every key an unmanaged provider, and it is the
+#   reason the bare "no managed key reaches an unmanaged provider" holds without
+#   depending on this file being complete.
 #
 # - `deploy-workbench/bifrost/` -- the validator, the two documents, the mint
 #   and janitor cores and handlers, the observed-state module, and their tests.

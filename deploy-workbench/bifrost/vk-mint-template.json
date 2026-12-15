@@ -25,6 +25,12 @@
         "coordinator-default"
       ],
       "key_ids": ["*"]
+    },
+    {
+      "provider": "azure",
+      "allowed_models": ["Microsoft-Decision-1.1"],
+      "key_ids": ["*"],
+      "budgets": [{ "max_limit": 100, "reset_duration": "1M" }]
     }
   ]
 }

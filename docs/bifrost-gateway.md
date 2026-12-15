@@ -42,11 +42,13 @@ Success, in the order it should be proven:
    takes it away, is
    [`bifrost-virtual-keys.md`](./bifrost-virtual-keys.md).
 3. **Spend per person, visible and capped.** Per-person spend is visible in the
-   gateway and attributable, because each key belongs to a person. **The cap is
-   now a pair of them**: a per-person Bedrock budget of $1500 per calendar
-   month, and no budget at all on Fireworks, so DeepSeek is uncapped. Those two
-   lines live in `deploy-workbench/bifrost/vk-mint-template.json` and the
-   reconciler converges every key to them
+   gateway and attributable, because each key belongs to a person. **The caps
+   are per provider**: a per-person Bedrock budget of $1500 per calendar month,
+   an Azure budget of $100 per calendar month (added 2026-12-15 with the
+   Microsoft-Decision-1.1 deployment), and no budget at all on Fireworks, so
+   DeepSeek is uncapped. Those lines live in
+   `deploy-workbench/bifrost/vk-mint-template.json` and the reconciler
+   converges every key to them
    ([`bifrost-reconciler.md`](./bifrost-reconciler.md), decisions 13 and 18).
    Per-key budgets and rate limits were dropped by agreement on #404; both came
    back once the log store had a quarter of per-key cost data, which is what
@@ -1551,8 +1553,8 @@ Virtual keys are Bifrost's primary governance entity
   It is no longer the only guardrail: since
   [`bifrost-reconciler.md`](./bifrost-reconciler.md) decisions 13 and 18 the
   reconciler converges a per-person budget onto every Lambda-managed key — $1500
-  a calendar month on the Bedrock provider entry, and nothing on Fireworks, so
-  DeepSeek stays uncapped. Per-key and per-team budgets inside Bifrost were
+  a calendar month on the Bedrock provider entry and $100 on the Azure entry,
+  and nothing on Fireworks, so DeepSeek stays uncapped. Per-key and per-team budgets inside Bifrost were
   dropped by agreement on #404
   ([`bifrost-virtual-keys.md`](./bifrost-virtual-keys.md), "Deferred") and the
   key-level ones have since come back; what is still true is that the AWS budget

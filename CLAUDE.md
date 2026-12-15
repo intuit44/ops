@@ -90,8 +90,10 @@ line in `.github/CODEOWNERS` because the last match wins, and
 
 `deploy-workbench/` has a **second carve-out of the same kind**, added
 2026-12-10 by step 5 of `docs/foundry-backup-provider.md`. The Azure provider
-is configured on the gateway and deliberately unreachable by a managed key,
-and the thing that has to survive a merge is the small set of files that
+was configured on the gateway and deliberately unreachable by a managed key
+until 2026-12-15, when the engineer made it a managed provider (it now has an
+`azure` entry with a $100/month cap in the key template, and `UNMANAGED_PROVIDERS`
+is empty); the thing that has to survive a merge is the small set of files that
 decides which `provider_configs` a managed key is given: the `bifrost/`
 directory (the validator, `UNMANAGED_PROVIDERS`, the template and overrides
 documents, the mint and janitor cores), `deploy-workbench/governance-parameters.ts`
@@ -99,8 +101,8 @@ and the `scripts/preflight-governance.ts` preflight (the two callers), the two
 Lambda modules, `deploy-workbench/index.ts` (the only call site), and the tests
 that pin what those publish. The directory itself is still de-owned; the rest
 of the tree is unchanged. Without it, two bot-approved PRs -- delete the
-refusal, then add `azure` to `governance-overrides.json` -- would give every
-managed key Azure with no human in either.
+refusal, then add an `azure` entry to `governance-overrides.json` -- would
+change every managed key's provider list or budget with no human in either.
 
 Every other path -- this file, `docs/`, `delegate/`, `.github/`, `utils/`,
 `scripts/`, anything else -- still needs a human on `@thegoodparty/gp-contrib`,

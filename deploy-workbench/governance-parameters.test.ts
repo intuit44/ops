@@ -543,104 +543,105 @@ describe("the validation refuses what the gateway would refuse later (decision 1
   });
 
   it("refuses an override that names an unmanaged provider, and still accepts a legitimate one", () => {
-    // Step 5 of `docs/foundry-backup-provider.md`. `provider_configs` in an
-    // override replaces the template's list wholesale and the janitor re-sends
-    // the composition in full on every tick, so an `azure` entry here would
-    // not merely survive — it would be actively maintained, on every key, for
-    // as long as the override exists. The refusal is the only thing between a
-    // one-line document edit and the plan's central constraint.
+    // Until 2026-12-15 `azure` was in `UNMANAGED_PROVIDERS`. The engineer made
+    // it a managed provider (its entry is in the template with a $100/month
+    // budget), so the list is empty today. The refusal path is kept and
+    // exercised here by adding a stand-in name for the duration of the test:
+    // the mechanism is what would stop a future unmanaged provider slipping in.
     assert.ok(
-      (UNMANAGED_PROVIDERS as readonly string[]).includes("azure"),
-      "azure is not in UNMANAGED_PROVIDERS, so nothing refuses it",
+      !(UNMANAGED_PROVIDERS as readonly string[]).includes("azure"),
+      "azure is a managed provider as of 2026-12-15, with its own entry and budget in the template",
     );
 
-    const refused = problemsFor({
-      provider_configs: [
-        {
-          provider: "azure",
-          allowed_models: ["gpt-6.2-sol"],
-          key_ids: ["*"],
-        },
-      ],
-    });
-    assert.equal(refused.length, 1, JSON.stringify(refused));
-    assert.equal(refused[0].path, "someone@goodparty.org.provider_configs[0].provider");
-    assert.match(refused[0].message, /unmanaged by decision/);
-    assert.match(refused[0].message, /foundry-backup-provider\.md/);
-
-    // The composition now refuses it too, and that is the other half rather
-    // than a duplicate. The validator runs where a document is *published*; the
-    // janitor and the mint read the published parameters and cast them on the
-    // stated assumption that what they read was validated at apply time. A
-    // write straight to `/bifrost/governance-overrides` — an
-    // `aws ssm put-parameter --overwrite` from a workflow file, which is a
-    // route no CODEOWNERS pattern covers — would reach a managed key with no
-    // validator in its path. `composeGovernanceDesiredState` is the one
-    // function both writers go through, so the refusal is repeated there and
-    // this is the test that pins it.
-    assert.throws(
-      () =>
-        composeGovernanceDesiredState(TEMPLATE, {
-          provider_configs: [{ provider: "azure", key_ids: ["*"] }],
-        }),
-      (error: unknown) =>
-        error instanceof Error &&
-        /unmanaged by decision/.test(error.message) &&
-        /\.azure\b|azure /.test(` ${error.message}`),
-      "the composition must refuse an unmanaged provider even when validation was skipped",
-    );
-    // And the same refusal from the template side, because the template is the
-    // other source and the janitor composes it into every managed key.
-    assert.throws(
-      () =>
-        composeGovernanceDesiredState(
+    const unmanagedList = UNMANAGED_PROVIDERS as string[];
+    unmanagedList.push("unmanaged-test-provider");
+    try {
+      const refused = problemsFor({
+        provider_configs: [
           {
-            ...TEMPLATE,
-            provider_configs: [
-              ...(TEMPLATE.provider_configs ?? []),
-              { provider: "azure", key_ids: ["*"] },
-            ],
+            provider: "unmanaged-test-provider",
+            allowed_models: ["m"],
+            key_ids: ["*"],
           },
-          {},
-        ),
-      /unmanaged by decision/,
-      "a template that names an unmanaged provider must fail at composition, not reach every key",
-    );
-    // A managed provider composed normally still works, so the refusal is not a
-    // blanket one.
-    assert.deepEqual(
-      composeGovernanceDesiredState(TEMPLATE, {
-        provider_configs: [{ provider: "bedrock", key_ids: ["*"] }],
-      }).provider_configs?.map((entry) => entry.provider),
-      ["bedrock"],
-    );
+        ],
+      });
+      assert.equal(refused.length, 1, JSON.stringify(refused));
+      assert.equal(refused[0].path, "someone@goodparty.org.provider_configs[0].provider");
+      assert.match(refused[0].message, /unmanaged by decision/);
+      assert.match(refused[0].message, /foundry-backup-provider\.md/);
 
-    // Surrounding whitespace must not be a way past either door. The gateway
-    // trims a provider name before it stores or compares it
-    // (`strings.TrimSpace(pc.Provider)` in `handlers/governance.go`), so a body
-    // naming `" azure "` is accepted and held as `azure` — an exact-match guard
-    // would let through the one spelling the gateway normalises into the thing
-    // it refuses. Measured on the pinned image: `" azure "` is accepted and
-    // stored as `azure`, while `"Azure"` is answered `400 invalid provider
-    // name`, which is why only trimming is pinned here.
-    for (const spelling of [" azure ", "\tazure\n", "  azure"]) {
-      assert.equal(
-        isUnmanagedProvider(spelling),
-        true,
-        `${JSON.stringify(spelling)} normalises to azure at the gateway and must be refused`,
-      );
+      // The composition now refuses it too, and that is the other half rather
+      // than a duplicate. The validator runs where a document is *published*; the
+      // janitor and the mint read the published parameters and cast them on the
+      // stated assumption that what they read was validated at apply time. A
+      // write straight to `/bifrost/governance-overrides` — an
+      // `aws ssm put-parameter --overwrite` from a workflow file, which is a
+      // route no CODEOWNERS pattern covers — would reach a managed key with no
+      // validator in its path. `composeGovernanceDesiredState` is the one
+      // function both writers go through, so the refusal is repeated there and
+      // this is the test that pins it.
       assert.throws(
         () =>
           composeGovernanceDesiredState(TEMPLATE, {
-            provider_configs: [{ provider: spelling, key_ids: ["*"] }],
+            provider_configs: [{ provider: "unmanaged-test-provider", key_ids: ["*"] }],
           }),
-        /unmanaged by decision/,
-        `${JSON.stringify(spelling)} must not compose into a managed key`,
+        (error: unknown) =>
+          error instanceof Error &&
+          /unmanaged by decision/.test(error.message) &&
+          /unmanaged-test-provider/.test(error.message),
+        "the composition must refuse an unmanaged provider even when validation was skipped",
       );
+      // And the same refusal from the template side, because the template is the
+      // other source and the janitor composes it into every managed key.
+      assert.throws(
+        () =>
+          composeGovernanceDesiredState(
+            {
+              ...TEMPLATE,
+              provider_configs: [
+                ...(TEMPLATE.provider_configs ?? []),
+                { provider: "unmanaged-test-provider", key_ids: ["*"] },
+              ],
+            },
+            {},
+          ),
+        /unmanaged by decision/,
+        "a template that names an unmanaged provider must fail at composition, not reach every key",
+      );
+      // Surrounding whitespace must not be a way past either door. The gateway
+      // trims a provider name before it stores or compares it
+      // (`strings.TrimSpace(pc.Provider)` in `handlers/governance.go`), so a body
+      // naming `" unmanaged-test-provider "` is accepted and held as
+      // `unmanaged-test-provider` — an exact-match guard would let through the
+      // one spelling the gateway normalises into the thing it refuses. Measured
+      // on the pinned image: `" azure "` was accepted and stored as `azure`,
+      // while `"Azure"` is answered `400 invalid provider name`, which is why
+      // only trimming is pinned here.
+      for (const spelling of [
+        " unmanaged-test-provider ",
+        "\tunmanaged-test-provider\n",
+        "  unmanaged-test-provider",
+      ]) {
+        assert.equal(
+          isUnmanagedProvider(spelling),
+          true,
+          `${JSON.stringify(spelling)} normalises to the unmanaged name at the gateway and must be refused`,
+        );
+        assert.throws(
+          () =>
+            composeGovernanceDesiredState(TEMPLATE, {
+              provider_configs: [{ provider: spelling, key_ids: ["*"] }],
+            }),
+          /unmanaged by decision/,
+          `${JSON.stringify(spelling)} must not compose into a managed key`,
+        );
+      }
+    } finally {
+      unmanagedList.pop();
     }
 
     // A guard that refuses everything is not a guard: the legitimate shapes the
-    // document's comment shows still pass, and both managed providers still
+    // document's comment shows still pass, and all three managed providers still
     // pass by name.
     assert.deepEqual(
       problemsFor({
@@ -652,6 +653,7 @@ describe("the validation refuses what the gateway would refuse later (decision 1
             budgets: [{ max_limit: 2000, reset_duration: "1M" }],
           },
           { provider: "fireworks", key_ids: ["*"] },
+          { provider: "azure", allowed_models: ["Microsoft-Decision-1.1"], key_ids: ["*"] },
         ],
         calendar_aligned: true,
       }),
@@ -910,9 +912,14 @@ describe("the call sites that make the validation run", () => {
     // against on every tick. Driven with a fake provider and a deliberately bad
     // document: the validation runs before any resource is constructed, so
     // nothing here reaches AWS or a Pulumi runtime.
+    //
+    // The bad document was an unmanaged provider (`azure`) until 2026-12-15,
+    // when azure became a managed provider and `UNMANAGED_PROVIDERS` emptied.
+    // Any validation failure proves the call site; this one is a misplaced
+    // `inherit` inside a provider config, which is always refused.
     const bad = JSON.stringify({
       "someone@goodparty.org": {
-        provider_configs: [{ provider: "azure", key_ids: ["*"] }],
+        provider_configs: [{ provider: "bedrock", budgets: "inherit" }],
       },
     });
 
@@ -926,8 +933,7 @@ describe("the call sites that make the validation run", () => {
       (error: unknown) =>
         error instanceof Error &&
         error.message.includes("governance-overrides.json") &&
-        error.message.includes("azure") &&
-        /unmanaged by decision/.test(error.message),
+        /inherit/.test(error.message),
       "a bad overrides document must throw before any parameter is created",
     );
 
@@ -936,11 +942,10 @@ describe("the call sites that make the validation run", () => {
     // the resource, which is how a Pulumi program without a runtime behaves
     // (`provider.getPackage is not a function`, from the fake provider).
     //
-    // The predicate has to tell those two apart, and "did not match the azure
-    // message" does not: the validation's own message for a document it wrongly
-    // refuses is `<path> has N problems`, which also lacks that phrase, so a
-    // `problems.length >= 0` regression would pass both halves of this test and
-    // the `index.ts` assertion beside it. Asserting on the validation's message
+    // The predicate has to tell those two apart: the validation's own message
+    // is `<path> has N problems`, which also lacks the failure's wording, so a
+    // `problems.length >= 0` regression would pass both halves and the
+    // `index.ts` assertion beside it. Asserting on the validation's message
     // shape is what actually pins it — the refusal names the file, the later
     // failure does not. The SSM byte-limit error names the *parameter*
     // (`/bifrost/governance-overrides`), not the `.json` file, so it cannot be
@@ -955,8 +960,7 @@ describe("the call sites that make the validation run", () => {
       (error: unknown) =>
         error instanceof Error &&
         !/has \d+ problems?:\n/.test(error.message) &&
-        !error.message.includes("governance-overrides.json") &&
-        !/unmanaged by decision/.test(error.message),
+        !error.message.includes("governance-overrides.json"),
       "an empty overrides document must get past the validation and fail later, at the resource",
     );
   });
