@@ -438,8 +438,8 @@ describe("githubActionsPreviewDeploy", () => {
     assert.deepEqual(pass.Condition, {
       StringEquals: {
         "iam:PassedToService": "bedrock-agentcore.amazonaws.com",
-        "aws:RequestTag/Environment": "preview",
-        "aws:RequestTag/Project": "gp-api",
+        "aws:ResourceTag/Environment": "preview",
+        "aws:ResourceTag/Project": "gp-api",
       },
     });
     const webAnswerStatement = (sid: string) => {
@@ -459,6 +459,12 @@ describe("githubActionsPreviewDeploy", () => {
     });
     for (const s of statements) {
       if (s.Sid === "ListPreviewGateways" || s.Sid === "PassPreviewWebAnswerRole") continue;
+      if (s.Sid === "CreatePreviewWebAnswerGateway") {
+        assert.deepEqual(asList(s.Resource), [
+          "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
+        ]);
+        continue;
+      }
       assert.deepEqual(asList(s.Resource), [
         "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
       ]);

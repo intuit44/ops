@@ -113,9 +113,10 @@ describe("gpApiPreviewRoleBoundary", () => {
     assert.deepEqual(statements.map((s) => s.Sid), [
       "AgentCoreManagedBrowser",
       "AgentCoreWebSearch",
+      "AgentCoreWebAnswer",
       "AgentCorePreviewWebAnswer",
     ]);
-    const [browser, search, answer] = statements;
+    const [browser, search, webAnswer, answer] = statements;
     assert.deepEqual(asList(browser.Action), [
       "bedrock-agentcore:StartBrowserSession",
       "bedrock-agentcore:GetBrowserSession",
@@ -131,6 +132,12 @@ describe("gpApiPreviewRoleBoundary", () => {
       Effect: "Allow",
       Action: "bedrock-agentcore:InvokeWebSearch",
       Resource: "arn:aws:bedrock-agentcore:us-west-2:aws:tool/web-search.v1",
+    });
+    assert.deepEqual(webAnswer, {
+      Sid: "AgentCoreWebAnswer",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:InvokeWebAnswer"],
+      Resource: "arn:aws:bedrock-agentcore:us-east-1:aws:tool/web-answer.v1",
     });
     assert.deepEqual(answer, {
       Sid: "AgentCorePreviewWebAnswer",

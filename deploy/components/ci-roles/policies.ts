@@ -1706,6 +1706,12 @@ export const gpApiPreviewRoleBoundary: PolicyDocument = {
     },
     agentCoreWebSearch,
     {
+      Sid: "AgentCoreWebAnswer",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:InvokeWebAnswer"],
+      Resource: "arn:aws:bedrock-agentcore:us-east-1:aws:tool/web-answer.v1",
+    },
+    {
       Sid: "AgentCorePreviewWebAnswer",
       Effect: "Allow",
       Action: ["bedrock-agentcore:InvokeGateway"],
@@ -1933,8 +1939,8 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
       Condition: {
         StringEquals: {
           "iam:PassedToService": "bedrock-agentcore.amazonaws.com",
-          "aws:RequestTag/Environment": "preview",
-          "aws:RequestTag/Project": "gp-api",
+          "aws:ResourceTag/Environment": "preview",
+          "aws:ResourceTag/Project": "gp-api",
         },
       },
     },

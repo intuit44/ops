@@ -719,8 +719,10 @@ The preview deploy role creates and deletes one `Environment=preview`
 permits Gateway targets and passes only `gp-pr-*` roles to AgentCore with the
 preview tags on the request. `GpApiPreviewRoleBoundary` permits the preview task
 role to call `InvokeGateway` on a preview-tagged Gateway, and no other Gateway.
-A preview stack deleting its stack removes the Gateway, target and service role
-with it; a missing teardown never touches dev or prod.
+It also allows `InvokeWebAnswer` on the AWS-owned Web Answer tool in us-east-1
+so the preview Gateway's own service role can reach the connector. A preview
+stack deleting its stack removes the Gateway, target and service role with it;
+a missing teardown never touches dev or prod.
 
 ## AgentCore web search
 
