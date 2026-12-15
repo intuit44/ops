@@ -314,8 +314,8 @@ describe("the PR preview workflow covers azure without widening it", () => {
 
   // The inputs `deploy-azure/deploy.sh` and the providers read. The preview
   // app's ids are mapped onto the names the script expects; the deploy SP's
-  // object id is passed unchanged because the alert filter and the runtime
-  // owners have to agree between preview and apply.
+  // object id is passed unchanged because the alert's `caller` filter needs
+  // it, and `index.ts` throws without it.
   it("passes the preview app's ids where the script expects the deploy app's", () => {
     assert.match(PREVIEW_CODE, /AZURE_SUBSCRIPTION_ID: \$\{\{ vars\.AZURE_SUBSCRIPTION_ID \}\}/);
     assert.match(PREVIEW_CODE, /AZURE_TENANT_ID: \$\{\{ vars\.AZURE_PREVIEW_TENANT_ID \}\}/);

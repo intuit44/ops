@@ -249,9 +249,10 @@ jobs:
           # `deploy-azure/index.ts` throws without it, so a preview that omitted
           # it would fail at evaluation rather than plan. It is the **deploy**
           # service principal's object id, not the preview app's: it is what the
-          # role-assignment alert filters Activity Log on, and what `runtime.ts`
-          # declares as the owner of the runtime app registration, so preview
-          # and apply have to read the same value to plan the same change.
+          # role-assignment alert filters Activity Log on. It is deliberately
+          # not used for `owners` on the runtime directory objects — that stays
+          # `azuread.getClientConfigOutput()` so preview and apply share no
+          # config key there (see `deploy-azure/runtime.ts`).
           DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID: ${{ vars.DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID }}
           # Mandatory, and it is the failure this variable exists to prevent.
           # Without it `deploy.sh` takes its `else` branch, sets
