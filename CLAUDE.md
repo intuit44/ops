@@ -224,9 +224,9 @@ On push to `main`, the GitHub Actions workflow:
 5. Runs `pulumi up` via `deploy/deploy.sh`
 
 PRs run type-checking and builds but skip the deploy step, and run
-`pulumi preview` for `ops`, `org`, `workbench`, `infrastructure` and `azure`
-under the scoped read-only `github-actions-pulumi-preview` role, posting one
-comment per project per run.
+`pulumi preview` for `ops`, `org`, `workbench`, `infrastructure`, `azure` and
+`gcp` under the scoped read-only `github-actions-pulumi-preview` role, posting
+one comment per project per run.
 Read [`docs/pr-previews.md`](./docs/pr-previews.md) before touching
 `deploy/components/ci-roles*`, the `deploy.sh` scripts, or PR-triggered
 workflows; it records the role, its threat model, and how to run a preview

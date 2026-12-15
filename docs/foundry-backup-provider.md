@@ -2299,7 +2299,7 @@ Every item names what it blocks. "Phase N" refers to §9.
    `repo:thegoodparty/ops:pull_request`, if PR previews are wanted — **and the
    `azure` entry in the preview role's
    `pulumiBackendReadStatements(["ops","org","workbench","infrastructure"])`**
-   ([`ci-roles/policies.ts:1238-1244`](../deploy/components/ci-roles/policies.ts)),
+   ([`ci-roles/policies.ts:1238-1245`](../deploy/components/ci-roles/policies.ts)),
    merged and **applied** before the `pulumi-preview.yml` matrix entry, or the
    preview dies at `pulumi login` with S3 `AccessDenied`. *Note*: that subject
    is the one AWS deliberately refuses, so this is a real widening and it is
@@ -3506,7 +3506,7 @@ restarting.
    `PREVIEW_ROLE` before `./deploy.sh` (`:198`), and every matrix project reads
    its state through `githubActionsPulumiPreview`, whose backend access is
    `pulumiBackendReadStatements(["ops","org","workbench","infrastructure"])`
-   ([`ci-roles/policies.ts:1238-1244`](../deploy/components/ci-roles/policies.ts)).
+   ([`ci-roles/policies.ts:1238-1245`](../deploy/components/ci-roles/policies.ts)).
    Add `azure` to that list in `policies.ts`, merged and **applied** before the
    matrix entry, or the `azure` preview fails at `pulumi login` with S3
    `AccessDenied` — §7.1 trap one, for the preview role instead of the deploy
