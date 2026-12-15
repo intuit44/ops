@@ -158,6 +158,18 @@ export type RuntimeIdentityArgs = {
   accountId: pulumi.Input<string>;
   /** The app registration's display name. See `RUNTIME_APP_NAME_CONFIG_KEY`. */
   appDisplayName: string;
+  /**
+   * The deploy service principal's object id, from stack config.
+   *
+   * Both directory objects declare it as their owner. Taking that id from
+   * whoever runs the plan would drift on a preview: the preview job
+   * authenticates as its own read-only service principal, whose object id is
+   * different, so every preview would propose replacing the deploy SP in
+   * `owners`. The deploy SP holds `Application.ReadWrite.OwnedBy`, which is
+   * the only principal that can manage these objects, and the same config
+   * value reaches preview and apply.
+   */
+  deployServicePrincipalObjectId: string;
 };
 
 /**
@@ -171,15 +183,20 @@ export const createRuntimeIdentity = ({
   subscriptionId,
   accountId,
   appDisplayName,
+  deployServicePrincipalObjectId,
 }: RuntimeIdentityArgs) => {
   /**
-   * The identity running this apply.
+   * The directory provider's own view of the authenticated principal.
    *
    * A data source, not a `get` on a resource this project does not own: the
    * directory provider's own "client config" function reads the principal it
-   * authenticated as and needs no permission of its own. It supplies two
-   * things — the tenant id for the outputs, and the object id that has to be an
-   * owner of both directory objects below.
+   * authenticated as and needs no permission of its own. It is kept for the
+   * tenant id it exports; the owner below is deliberately **not** taken from
+   * it. The preview job runs as its own read-only service principal, so
+   * `current.objectId` there is a different id than the deploy SP's, and using
+   * it for `owners` would make every preview plan an owner change on both
+   * directory objects. `deployServicePrincipalObjectId` comes from stack
+   * config, so preview and apply declare the same owner.
    *
    * **Why ownership is declared rather than left to the create call.** The
    * deploy service principal holds `Application.ReadWrite.OwnedBy` (§7.1) and
@@ -220,7 +237,7 @@ export const createRuntimeIdentity = ({
         "Bifrost's Foundry backup provider. Declared in ops deploy-azure/; the client secret is minted by hand and is deliberately not in Pulumi state.",
       signInAudience: "AzureADMyOrg",
       preventDuplicateNames: true,
-      owners: [current.objectId],
+      owners: [deployServicePrincipalObjectId],
     },
     { ignoreChanges: ["password"] },
   );
@@ -240,8 +257,8 @@ export const createRuntimeIdentity = ({
     {
       clientId: application.clientId,
       // Required by `Application.ReadWrite.OwnedBy`, which must own the
-      // service principal as well as the app. See `current` above.
-      owners: [current.objectId],
+      // service principal as well as the app. See the ownership note above.
+      owners: [deployServicePrincipalObjectId],
     },
   );
 

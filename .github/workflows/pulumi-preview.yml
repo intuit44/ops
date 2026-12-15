@@ -10,7 +10,8 @@ name: Pulumi preview
 # though they cannot obtain an OIDC token.
 #
 # Third-party actions are pinned by commit SHA here, unlike the rest of the
-# repo's workflows: this job holds AWS credentials and runs PR-authored code.
+# repo's workflows: this job holds AWS credentials (and, for `azure`, the
+# read-only Entra preview credential) and runs PR-authored code.
 
 on:
   pull_request:
@@ -19,10 +20,16 @@ on:
       - "deploy-org/**"
       - "deploy-workbench/**"
       - "deploy-infrastructure/**"
+      - "deploy-azure/**"
       - "delegate/**"
-      # A shared input: all four projects import the account ids from it, so
+      # A shared input: all four AWS projects import the account ids from it, so
       # an edit here changes their plans and must start a preview.
       - "utils/accounts.ts"
+      # Azure's own shared input, listed separately from the group above: the
+      # only Pulumi program that imports it is `deploy-azure/`, so folding it
+      # into that group would make a model-list edit preview all four AWS
+      # projects for a diff none of them has.
+      - "utils/foundry-models.ts"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
@@ -158,6 +165,20 @@ jobs:
                 build: false,
               });
             }
+            // `utils/foundry-models.ts` is azure's alone (only `deploy-azure/`
+            // imports it), which is why it is here and not in `shared`: an
+            // azure model-list edit must not preview the AWS projects.
+            if (
+              any(/^deploy-azure\//) ||
+              any(/^utils\/foundry-models\.ts$/) ||
+              any(shared)
+            ) {
+              matrix.push({
+                project: "azure",
+                dir: "deploy-azure",
+                build: false,
+              });
+            }
             core.setOutput("value", JSON.stringify(matrix));
 
   preview:
@@ -215,6 +236,41 @@ jobs:
           PROJECT: ${{ matrix.project }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The `azure` entry's inputs, inert for the AWS projects. Every one of
+          # them is read by `deploy-azure/deploy.sh` or by a provider it
+          # configures, and none is a secret. The preview app registration is
+          # separate from the deploy one: one Entra app per subject, so this
+          # job presents `repo:thegoodparty/ops:pull_request` and never needs
+          # the `azure-deploy` environment's subject (which is why the job does
+          # not declare that environment, and must not).
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_PREVIEW_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_PREVIEW_CLIENT_ID }}
+          # `deploy-azure/index.ts` throws without it, so a preview that omitted
+          # it would fail at evaluation rather than plan. It is the **deploy**
+          # service principal's object id, not the preview app's: it is what the
+          # role-assignment alert filters Activity Log on, and what `runtime.ts`
+          # declares as the owner of the runtime app registration, so preview
+          # and apply have to read the same value to plan the same change.
+          DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID: ${{ vars.DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID }}
+          # Mandatory, and it is the failure this variable exists to prevent.
+          # Without it `deploy.sh` takes its `else` branch, sets
+          # `azure-native:createDeployments false`, the program builds an empty
+          # deployment list, and the plan announces deleting the live
+          # `gpt-6.2-sol` deployment — a preview that reads as an outage.
+          # The same value the deploy workflow pins (`deploy-azure.yml`).
+          AZURE_CREATE_DEPLOYMENTS: "1"
+          # The ARM provider's credential, and the one input `deploy.sh` cannot
+          # supply: it configures `azuread` for OIDC but leaves `azure-native`
+          # on the Azure CLI session `azure/login` establishes, which this job
+          # has no equivalent of and must not add (that step exchanges the
+          # deploy app's subject, which a `pull_request` run cannot present).
+          # The provider reads `ARM_*` from the environment when the matching
+          # Pulumi config is absent, so these make it exchange the GitHub OIDC
+          # token itself, with the audience the federated credential pins.
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZURE_PREVIEW_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ vars.AZURE_PREVIEW_TENANT_ID }}
         run: |
           set -u
           json="/tmp/${PROJECT}.json"
