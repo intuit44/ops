@@ -216,6 +216,16 @@ a later tag. It holds:
   converges to the repo instead of preserving UI drift. An omitted section is
   left alone; an empty one prunes.
 
+**Dated Fireworks model bumps keep the outgoing model for 7 days.** A bump adds
+the new dated model and repoints `worker-default`, `coordinator-default`, and
+the catalog-named alias (`accounts/fireworks/models/<model>-us`) to it. The
+outgoing dated model id stays in `config.json`'s `fireworks` model and alias
+lists and in `vk-mint-template.json`'s `allowed_models` for 7 days. Only after
+the window closes does a follow-up PR remove the old model from both files
+together. The reason is the reconciler: it converges every managed virtual key
+to the template within one janitor tick, so dropping the old model immediately
+locks out any harness or person still pinned to it.
+
 **What is injected by env.** No secret is in the file. Every credential is an
 `env.NAME` reference, and the names come from two places: the eight keys in
 `bifrost/gateway` that `fill-secrets.sh` writes
