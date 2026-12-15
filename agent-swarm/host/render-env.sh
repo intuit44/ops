@@ -13,8 +13,8 @@ SECRET_JSON="$(aws secretsmanager get-secret-value \
   --query SecretString --output text)"
 
 # No ANTHROPIC_API_KEY: the agents run the Fireworks US router and agent-swarm
-# 2.13.0 readies a pi worker from FIREWORKS_API_KEY, so the key has no consumer
-# here.
+# readies a pi worker from FIREWORKS_API_KEY (true from 2.13.0 through the
+# 2.19.3 pin), so the key has no consumer here.
 REQUIRED_KEYS=(
   API_KEY
   CLICKUP_API_TOKEN
@@ -100,7 +100,7 @@ fi
   echo
   echo "# --- static ---"
   cat <<'EOF'
-AGENT_SWARM_VERSION=2.13.0
+AGENT_SWARM_VERSION=2.19.3
 NODE_ENV=production
 HARNESS_PROVIDER=pi
 # One model, Fireworks US-only. The provider id is `fireworks-us`, not the
@@ -139,7 +139,6 @@ EOF
   echo
   echo "SWARM_AUTH=$SWARM_AUTH"
   echo "GITHUB_DISABLE=$GITHUB_DISABLE"
-  echo "WORKER_PATCH_HASH=$(sha256sum /opt/agent-swarm/worker-patch/Dockerfile | cut -c1-12)"
 } >"$TMP"
 
 chmod 600 "$TMP"
