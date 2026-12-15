@@ -180,6 +180,15 @@ to hand to **anyone with push access, unreviewed**. Concretely:
   change that will use it, because the ordering rule above requires the grant to
   be applied first. Step 4's table below remains the record of what the role
   started with.
+- The `azure` preview also holds an **Azure** credential, separate from the AWS
+  role and not a widening of it: the Entra app registration
+  `goodparty-ops-azure-preview`, with a federated credential for the subject
+  `repo:thegoodparty/ops:pull_request` only, `Reader` on `rg-foundry` and no
+  Graph permission. The `azure-native` and `azuread` providers exchange the
+  GitHub OIDC token themselves (`ARM_USE_OIDC`, and `azuread:useOidc`/`useCli`
+  set by `deploy-azure/deploy.sh`); the job runs no `azure/login` and never
+  presents the deploy app's `azure-deploy` environment subject. A preview that
+  needs more than `Reader` fails closed and the grant is added then, scoped.
 - **Not** the AWS-managed `ReadOnlyAccess` policy. It carries broad `s3:Get*`
   and `ssm:Get*` (verify against the current policy document when step 4 is
   claimed), which would read every project's state in `goodparty-iac-state`

@@ -192,6 +192,15 @@ export const createRuntimeIdentity = ({
    * one request, but an object with no declared owner is an object the next
    * apply may not be allowed to read — so the owner is declared, and drift on
    * it is corrected rather than tolerated.
+   *
+   * **That means the PR preview plans an owner update on both objects, and it
+   * is accepted.** The preview job runs as its own read-only service principal
+   * (`goodparty-ops-azure-preview`), so `current.objectId` there is that
+   * principal's id, not the deploy SP's. The diff is real but cosmetic: a
+   * preview never applies, and pinning the owner to stack config would put the
+   * deploy SP's ownership behind a variable the runbook's real-trigger test
+   * repoints at a throwaway principal (`docs/runbooks.md`, step 3), where an
+   * approved plan would strip the deploy SP's ownership of both objects.
    */
   const current = azuread.getClientConfigOutput();
 

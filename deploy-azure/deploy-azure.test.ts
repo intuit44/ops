@@ -280,3 +280,63 @@ describe("the workflow is reachable from npm test", () => {
     assert.ok(tsconfig.include.includes("deploy-azure/**/*.ts"));
   });
 });
+
+describe("the PR preview workflow covers azure without widening it", () => {
+  const PREVIEW = read(".github/workflows/pulumi-preview.yml");
+  const PREVIEW_CODE = codeOnly(PREVIEW);
+
+  // `deploy/**` does not match `deploy-azure/**` (the trailing slash is
+  // literal), so the project needs its own path-filter entry.
+  it("lists deploy-azure and the model list in the path filter", () => {
+    assert.match(PREVIEW_CODE, /- "deploy-azure\/\*\*"/);
+    assert.match(PREVIEW_CODE, /- "utils\/foundry-models\.ts"/);
+    // And keeps `deploy/**` for the ops project.
+    assert.match(PREVIEW_CODE, /- "deploy\/\*\*"/);
+  });
+
+  // A model-list edit is azure's alone: the matrix condition names both, but
+  // `utils/foundry-models.ts` is NOT added to the shared group the four AWS
+  // projects match.
+  it("emits azure for its own paths, and only those", () => {
+    assert.ok(PREVIEW.includes("any(/^deploy-azure\\//)"), "missing deploy-azure predicate");
+    assert.ok(
+      PREVIEW.includes("any(/^utils\\/foundry-models\\.ts$/)"),
+      "missing the foundry-models predicate",
+    );
+    const sharedDecl = PREVIEW.match(/const shared =\s*\/(.+?)\/;/);
+    assert.ok(sharedDecl, "no shared regex in the matrix script");
+    assert.equal(
+      /foundry-models/.test(sharedDecl[1]),
+      false,
+      "folding the azure model list into `shared` previews all four AWS projects",
+    );
+  });
+
+  // The inputs `deploy-azure/deploy.sh` and the providers read. The preview
+  // app's ids are mapped onto the names the script expects; the deploy SP's
+  // object id is passed unchanged because the alert's `caller` filter needs
+  // it, and `index.ts` throws without it.
+  it("passes the preview app's ids where the script expects the deploy app's", () => {
+    assert.match(PREVIEW_CODE, /AZURE_SUBSCRIPTION_ID: \$\{\{ vars\.AZURE_SUBSCRIPTION_ID \}\}/);
+    assert.match(PREVIEW_CODE, /AZURE_TENANT_ID: \$\{\{ vars\.AZURE_PREVIEW_TENANT_ID \}\}/);
+    assert.match(PREVIEW_CODE, /AZURE_CLIENT_ID: \$\{\{ vars\.AZURE_PREVIEW_CLIENT_ID \}\}/);
+    assert.match(
+      PREVIEW_CODE,
+      /DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID: \$\{\{ vars\.DEPLOY_SERVICE_PRINCIPAL_OBJECT_ID \}\}/,
+    );
+    assert.match(PREVIEW_CODE, /AZURE_CREATE_DEPLOYMENTS: "1"/);
+    assert.match(PREVIEW_CODE, /ARM_USE_OIDC: "true"/);
+    assert.match(PREVIEW_CODE, /ARM_CLIENT_ID: \$\{\{ vars\.AZURE_PREVIEW_CLIENT_ID \}\}/);
+    assert.match(PREVIEW_CODE, /ARM_TENANT_ID: \$\{\{ vars\.AZURE_PREVIEW_TENANT_ID \}\}/);
+  });
+
+  // A `pull_request` run cannot present the `azure-deploy` environment
+  // subject the deploy app's federated credential pins, and must not point the
+  // azure/login step at it. The providers exchange the GitHub OIDC token
+  // themselves; `id-token: write` is already on the workflow.
+  it("runs no azure/login and declares no environment", () => {
+    assert.equal(/azure\/login/.test(PREVIEW_CODE), false);
+    assert.equal(/^\s+environment:/m.test(PREVIEW_CODE), false);
+    assert.match(PREVIEW_CODE, /permissions:\n\s+contents: read\n\s+id-token: write\n\s+pull-requests: write/);
+  });
+});
