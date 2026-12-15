@@ -119,20 +119,21 @@ const configModels = (config: Config, provider: string): string[] => {
  * Step 5 of `docs/foundry-backup-provider.md` (§2). The contract used to be one
  * equality — the template's provider set equals `config.json`'s, in both
  * directions — which held only while every configured provider was also a
- * managed one. `azure` is configured and deliberately *not* managed, so the
- * contract is three statements:
+ * managed one. `azure` was configured and deliberately *not* managed then, so
+ * the contract became three statements; on 2026-12-15 the engineer made `azure`
+ * a managed provider too (with its own $100/month budget), so
+ * `UNMANAGED_PROVIDERS` is empty and the three statements amount to equality
+ * again. The machinery stays because it is what would stop a future unmanaged
+ * provider from slipping into the template silently:
  *
  * 1. every provider the template names is in `config.json` (catches a typo, or
  *    a provider removed from the gateway while a key still asks for it);
- * 2. **no provider the template names is in `UNMANAGED_PROVIDERS`** — the one
- *    this plan needs, because a template that added `azure` now passes (1) and
- *    (3) and would give every managed key Azure on the next mint and every
- *    tick;
+ * 2. **no provider the template names is in `UNMANAGED_PROVIDERS`**;
  * 3. every provider in `config.json` is either in the template or unmanaged.
  *
- * Parameterised over the documents so the test can hand it a template that adds
- * `azure` after `config.json` does, and check that the failure it produces is
- * the disjointness one rather than vacuous.
+ * Parameterised over the documents so a test can hand it a template naming a
+ * provider `config.json` does not have and check that the failure is the
+ * inclusion one.
  */
 const assertTemplateParity = (template: Template, config: Config): string[] => {
   const problems: string[] = [];
@@ -219,6 +220,16 @@ describe("bifrost virtual-key template", () => {
             US_FIREWORKS_ROUTER,
             `${model} is not a US-only Fireworks router id, or an alias of one; use accounts/fireworks/routers/<model>-us`,
           );
+        } else if (entry.provider === "azure") {
+          // The Azure provider serves exactly the deployments
+          // `utils/foundry-models.ts` creates; the exact-match test below pins
+          // the list. Nothing residency-related to check beyond the deployment
+          // name, which is the control-plane wire id.
+          assert.equal(
+            model,
+            "Microsoft-Decision-1.1",
+            `azure allows ${model}; the one deployment on the Foundry account is Microsoft-Decision-1.1`,
+          );
         }
       }
     }
@@ -249,21 +260,9 @@ describe("bifrost virtual-key template", () => {
       "the template names one provider more than once",
     );
 
-    // Three assertions, not the one equality that used to be here (step 5 of
-    // `docs/foundry-backup-provider.md`, plan §2). The equality held while
-    // every configured provider was also a managed one; `azure` is configured
-    // and deliberately not managed, so the contract is now:
-    //   managed template ⊆ config.json,
-    //   managed template ∩ UNMANAGED_PROVIDERS = ∅,
-    //   every configured provider is in the template or unmanaged.
-    // The middle one is the one this plan needs and the other two do not
-    // imply it: once `azure` is in config.json, a template that added it would
-    // pass both inclusion checks. It would then be minted into every new key,
-    // and the janitor re-sends the template composed into every managed key's
-    // `provider_configs` on every tick — the same hole the override refusal
-    // closes, through the other source. `assertTemplateParity` below is
-    // exercised against such a template in its own test, which is what proves
-    // this assertion is load-bearing rather than vacuous.
+    // Since `azure` is in both documents and `UNMANAGED_PROVIDERS` is empty
+    // (2026-12-15), the provider list is again equal in both directions; the
+    // three-statement machinery is kept for a future unmanaged provider.
     assert.deepEqual(
       assertTemplateParity(loadTemplate(), loadConfig()),
       [],
@@ -289,35 +288,33 @@ describe("bifrost virtual-key template", () => {
     }
   });
 
-  it("fails the parity test on a template that adds azure after config.json does", () => {
-    // The case that matters, and the reason the disjointness check is its own
-    // assertion: with `azure` in config.json, a template that adds `azure`
-    // passes both inclusion directions. Only `UNMANAGED_PROVIDERS` refuses it.
+  it("fails the parity test on a template naming a provider config.json does not have", () => {
+    // The inclusion direction that catches a typo or a removed provider. Since
+    // 2026-12-15 `azure` is in both documents (and `UNMANAGED_PROVIDERS` is
+    // empty), so the disjointness guard has no live subject; this pins the
+    // other inclusion half instead.
     const config = loadConfig();
     assert.ok("azure" in (config.providers ?? {}), "config.json must declare azure for this test to mean anything");
+    assert.deepEqual(
+      [...UNMANAGED_PROVIDERS],
+      [],
+      "azure was made a managed provider on 2026-12-15; a re-added unmanaged entry would need this test and the template revisited",
+    );
 
-    const withAzure = loadTemplate();
-    providerConfigs(withAzure).push({
-      provider: "azure",
-      allowed_models: configModels(config, "azure"),
+    const bogus = loadTemplate();
+    providerConfigs(bogus).push({
+      provider: "not-a-configured-provider",
+      allowed_models: ["m"],
       key_ids: ["*"],
     });
 
-    const problems = assertTemplateParity(withAzure, config);
+    const problems = assertTemplateParity(bogus, config);
     assert.ok(
       problems.some(
         (problem) =>
-          problem.includes("azure") && /unmanaged by decision/.test(problem),
+          problem.includes("not-a-configured-provider") && /absent from config\.json/.test(problem),
       ),
-      `a template that added azure must fail on the unmanaged-provider assertion, not the inclusion ones:\n${problems.join("\n")}`,
-    );
-    // And it is the *only* failure: the two inclusion directions are satisfied,
-    // which is the point. A version of this test that also tripped an inclusion
-    // check would pass for the wrong reason.
-    assert.deepEqual(
-      problems.filter((problem) => !/unmanaged by decision/.test(problem)),
-      [],
-      "the inclusion directions must pass for this template, or the test would not isolate the guard",
+      `a template naming an unconfigured provider must fail the inclusion assertion:\n${problems.join("\n")}`,
     );
   });
 
@@ -388,17 +385,21 @@ describe("bifrost virtual-key template", () => {
     );
   });
 
-  it("caps Bedrock at $1500 a calendar month and leaves Fireworks uncapped", () => {
-    // Decision 18 of `docs/bifrost-reconciler.md`, as the two lines of data that
+  it("caps Bedrock at $1500 and Azure at $100 a calendar month, and leaves Fireworks uncapped", () => {
+    // Decision 18 of `docs/bifrost-reconciler.md`, as the lines of data that
     // carry it. `calendar_aligned: true` (decision 11) is what makes `1M` the
     // calendar month rather than 30 days from the key's creation, so the figure
-    // and the window together are the whole statement.
+    // and the window together are the whole statement. Azure joined on
+    // 2026-12-15 with its own $100/month cap.
     const byProvider = new Map(
       providerConfigs(loadTemplate()).map((entry) => [entry.provider, entry]),
     );
 
     assert.deepEqual(byProvider.get("bedrock")?.budgets, [
       { max_limit: 1500, reset_duration: "1M" },
+    ]);
+    assert.deepEqual(byProvider.get("azure")?.budgets, [
+      { max_limit: 100, reset_duration: "1M" },
     ]);
 
     // Uncapped is the **absence** of a budget on the Fireworks entry, not an

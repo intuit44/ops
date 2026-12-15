@@ -8,6 +8,17 @@
 > Step 4's deployment was held back by quota, which was the one half of the step
 > left open; the 2026-12-09 revision records why it can now be created, and the
 > PR carrying that revision is the one that creates it.
+>
+> **Amended 2026-12-15:** the engineer reversed the central constraint and
+> swapped the deployment. Every Lambda-managed key now carries an `azure` entry
+> (with a $100/month per-provider cap) in `vk-mint-template.json` —
+> `UNMANAGED_PROVIDERS` is empty — and the `gpt-6.2-sol` deployment was
+> deprovisioned in favour of the specialised `Microsoft-Decision-1.1` (version
+> `1`, format `Microsoft`), served on `/v1/decisions` rather than chat. §5.5's
+> `covers: null` illustration is now the deployed entry, and `openai.gpt-6.2-sol`
+> is back in `FOUNDRY_PENDING`. Decision 1 below, §2, §5.2's headline, §11's
+> budgeting paragraph and step 5's "unreachable" premise record the amendment;
+> the step list and its acceptance criteria are not rewritten.
 
 > Written 2026-11-30, revised 2026-12-02 (three further review points: the
 > subscription boundary, the project name, and budgeting), and again 2026-12-04
@@ -81,7 +92,12 @@ Four decisions of record, and they are not open for relitigation in review:
 1. **No managed virtual key may reach Azure.** Access is granted only later, as
    a separate deliberate change, or by manually minting a key outside the
    Lambda's governance. The minting Lambda and its template never carry an Azure
-   entry. This is the plan's central constraint.
+   entry. This is the plan's central constraint. **Amended 2026-12-15:** the
+   engineer made the separate deliberate change — `azure` is in
+   `vk-mint-template.json` for every managed key, with a $100/month
+   per-provider budget, and `UNMANAGED_PROVIDERS` is empty. The permit gate
+   that made this constraint real (§2) is unchanged; what changed is the
+   template's list.
 2. **The Azure resources are defined as Pulumi infrastructure in `ops`**, in the
    `goodparty-workbench` spirit: encapsulated in one project, least privilege,
    applied only by CI. **Amended 2026-12-04: "policy-enforced" no longer holds
@@ -124,6 +140,14 @@ A key reaches a provider **only** if that provider is in the key's own list, so
 "no managed key has an Azure entry" is not a policy about intent — it is the
 whole of the access control (§2).
 
+**Amended 2026-12-15:** the template now carries an `azure` entry as well —
+`allowed_models: ["Microsoft-Decision-1.1"]`, `key_ids: ["*"]`,
+`budgets: [{ "max_limit": 100, "reset_duration": "1M" }]` — so every managed key
+can reach Azure up to $100 per calendar month. The enforcement trace in §2 is
+what still makes that safe: a key reaches the gateway's Azure provider only
+because its own list names it, and any key minted before the template change
+picks the entry up within one janitor tick.
+
 That buys a specific and unusual thing: **the gateway can hold Azure
 credentials and serve Azure models without granting anyone access to them.**
 The blast radius of a mistake in the Azure account is therefore not "the fleet
@@ -151,6 +175,10 @@ The two ways access can later be granted are the only two:
 The second is what makes this plan shippable without ever touching the template.
 It is also the reason §11 spends so long on rotation and cold starts: a
 credential nobody exercises is a credential nobody notices is wrong.
+
+**Amended 2026-12-15:** both mechanisms were used. The first (adding `azure` to
+the template) was done by the engineer, with its own $100/month cap; the second
+(hand-minted key) remains documented in the runbook.
 
 ## 2. Why configuring Azure is safe: the enforcement trace
 
@@ -1138,13 +1166,19 @@ version column is the catalogue's, not an inference.
 | Sonnet 5.5 | — | **gap** | Anthropic is a *partner* in Foundry, billed through Azure Marketplace, and therefore not "sold by Azure". §6 |
 | Opus 5.5 | — | **gap** | Same |
 | Haiku 5.5 | — | **gap** | Same |
-| gpt-6.2-sol | `gpt-6.2-sol` (2026-11-17) | **covered** | Present in the Global Standard US tables, but **absent in `eastus2`** — a region-footprint narrowing, not a capability one |
+| gpt-6.2-sol | `gpt-6.2-sol` (2026-11-17) | **covered** | Present in the Global Standard US tables, but **absent in `eastus2`** — a region-footprint narrowing, not a capability one. **Pending again 2026-12-15:** its Azure deployment was deprovisioned to host Microsoft-Decision-1.1; the class moved back to `FOUNDRY_PENDING` |
 | gpt-6.1-terra | `gpt-6.1-terra` (2026-10-26) | **covered** | Same footprint as Sol, including the `eastus2` gap |
 | grok-4.7 | `grok-4.7` (version `1`) | **covered** | Listed under "SpaceXAI models sold by Azure" with tool calling and a 500K combined context. Note the contrast with Bedrock's note that Grok is not a Marketplace model: on Azure it is sold by Azure, so no partner terms apply |
 | kimi-k3.1 | `Kimi-K3.1-Pro` | **narrowed** | A named *Pro* SKU is a different release from the base `k3.1` the Bedrock profile names, so behaviour and cadence differ even where capability is comparable (1M input, 262K output, tool calling). It does not appear in the region-availability tables read, so its deployment type and regions are **portal** |
 | deepseek-v4p1-flash | `DeepSeek-V4.1-Flash` | **unverified** | Listed on the sold-by-Azure page as **Preview**, and *absent* from the region-availability tables, which carry V3.2 / V4-Flash / V4-Flash-0731 / V4-Pro instead. Preview status is itself a narrowing: no SLA, and a retirement date we do not control. **Portal** to confirm it can be deployed at all, in which region, and on which SKU |
 | amazon.ergo-1.0 | — | **gap** | A first-party Amazon model; the Foundry catalogue sells no Amazon models. Added 2026-12-04: Ergo replaced GLM 5.3 on the Bedrock allowlist on 2026-12-01, and the first review of step 4 found the list still naming the retired class |
 | glm-5.3 | — | **gap** | Retired on the Bedrock side, so no longer a served class at all. There is no Z.ai/GLM collection on the sold-by-Azure catalogue either; that remains §6's decision for a partner model nobody serves |
+| Microsoft-Decision-1.1 | `Microsoft-Decision-1.1` (version `1`) | **specialised** | Not one of the nine chat classes: a decision model on the System One shape, served on `/v1/decisions` → Azure `/providers/microsoft/v1/systemone`. GA, sold by Azure, 32K input, text and image, billed per input token. **Deployed 2026-12-15** in place of `gpt-6.2-sol`; `covers: null` in `FOUNDRY_DEPLOYMENTS` (§5.5) |
+
+**Amended 2026-12-15: the deployment changed.** The headline below described the
+original one-model fallback; the deployed model is now the specialised
+`Microsoft-Decision-1.1` above, and `gpt-6.2-sol` is pending again. The
+mapping's verdicts for the nine chat classes are unchanged.
 
 **Headline: 3 covered, 1 narrowed, 1 unverified, 4 gaps, of nine served
 classes — five mapped deployments in total, which is the figure §8's byte
@@ -1356,13 +1390,16 @@ sufficient. Bifrost's Azure provider already routes decisions: a deployment that
 serves decisions is handled on `/providers/microsoft/v1/systemone`, and an OpenAI
 decisions deployment on `/openai/v1/decisions`
 (`core/providers/azure/azure.go:781-845` at the pinned tag), with a `Decision`
-request type of its own. So adding one would be: one `FOUNDRY_DEPLOYMENTS`
-entry with `covers: null`, one config line, and **a client that sends a decision
-request** — which no harness here does today, so the entry would be dead config
-until one exists. That is the whole mechanism, and it is the reason the list is
-built for `covers: null` from the start rather than retrofitted. It is stated
-without asserting which decision model exists, in which region, or on which
-deployment type: that is the **portal**'s answer, on the day somebody wants it.
+request type of its own. So adding one is: one `FOUNDRY_DEPLOYMENTS` entry with
+`covers: null`, one config line, and **a client that sends a decision request** —
+which no harness here does today, so the entry is dead config until one exists.
+That is the whole mechanism, and it is the reason the list is built for
+`covers: null` from the start rather than retrofitted. **On 2026-12-15 this
+became the deployed entry:** `Microsoft-Decision-1.1` replaced `gpt-6.2-sol` as
+the one deployment, with `covers: null`, `verdict: "specialised"` and `format:
+"Microsoft"` (Azure rejects a Decision deployment declared as `OpenAI`). The
+client-side caveat is now live rather than hypothetical: a request to the
+deployment must use the decisions API (`/v1/decisions`), not chat completions.
 
 ## 6. Marketplace: the precedent we already have, and the difference that matters
 
@@ -2673,7 +2710,7 @@ destination, so a one-deployment Azure entry buys almost nothing.
 | Blob | Where | Size / limit | Shares the problem? |
 |---|---|---|---|
 | `/bifrost/config` | `ecs.ts:756`, standard tier | 3,604 / 4,096 | **Yes** — this is the one |
-| `/bifrost/vk-mint-template` | [`governance-parameters.ts:60`](../deploy-workbench/governance-parameters.ts) | 839 on disk, **628 published**, / 4,096 | **No, but not for the obvious reason.** It is published *minified and comment-stripped* by `parameterValue` (`:103-125`), so the number that matters is 628. Adding an Azure entry would push it to roughly 700. Nowhere near |
+| `/bifrost/vk-mint-template` | [`governance-parameters.ts:60`](../deploy-workbench/governance-parameters.ts) | 1,023 on disk, **765 published**, / 4,096 | **No, but not for the obvious reason.** It is published *minified and comment-stripped* by `parameterValue` (`:103-125`), so the number that matters is 765. The azure entry landed 2026-12-15 and pushed it from 628 to 765. Nowhere near |
 | `/bifrost/governance-overrides` | `governance-parameters.ts:63-64` | 3,620 on disk, **2 bytes published** (only a `$comment`), / 4,096 | **No.** The published form of the empty document is `{}`; the 3,620 bytes are the explanatory comment, stripped at publish (`:88-111`). Real pressure here is per-person overrides, which is a separate budget with its own working figure of 3 KiB (`governance-parameters.test.ts:706-716`) |
 | `pulumi-state-config-passphrase`, `/group-sync/pairs` | `deploy-workbench/deploy.sh:100`, `deploy-infrastructure/group-sync-lambda.ts:227` | tiny | No |
 
@@ -3232,6 +3269,11 @@ trace and uncapped spend.
    header, `CLAUDE.md` and `docs/plan-gated-merges.md` text that describe the
    opt-out list.
 
+   **Amended 2026-12-15:** this step shipped as written, then the engineer
+   reversed its premise — `azure` was added to the template with a $100/month
+   cap and `UNMANAGED_PROVIDERS` was emptied. The guard machinery and the
+   CODEOWNERS re-own remain; see §1 and §11.
+
    That last one is not housekeeping, and it covers the **whole call chain**
    (§7.1): the refusal, `UNMANAGED_PROVIDERS`, the template, the overrides
    document, the parity tests, the two callers that make the validator run —
@@ -3757,6 +3799,26 @@ discovered on the invoice. Nothing in §9's sequence is therefore gated on a spe
 cap, and step 6's credential is gated only on step 5's negative test — which is
 why that test's capture is not optional (§9).
 
+**Amended 2026-12-15:** the gateway-side cap the earlier draft wanted has landed,
+though the Azure Budget resource has not. `vk-mint-template.json` now gives the
+`azure` provider entry its own `[{ "max_limit": 100, "reset_duration": "1M" }]`,
+so a managed key's Azure spend is capped at **$100 per calendar month** by the
+gateway's own budget check (`docs/bifrost-reconciler.md`, decision 18) — the
+same mechanism that caps Bedrock at $1500. This is Bifrost's per-key budget, not
+an Azure Budget: an Azure Cost Management budget/alert on the Foundry resource is
+still not built, and the billing-invoice blind spot above is still what remains
+of it.
+
+**The Decision-1.1 price row was measured on 2026-12-15:** the public datasheet
+(`https://getbifrost.ai/datasheet`) carries `azure/Microsoft-Decision-1.1`
+(`max_input_tokens` 32,768, `input_cost_per_token` 4.2e-8 = $0.042 per 1M input
+tokens, `output_cost_per_token` 0, `mode: decisions`), plus `azure/us`,
+`azure/eu` and `azure/apac` rows for the zone uplifts. That is the row the
+gateway's decision lookup (`decisions` mode first) and the budget cost
+accounting use, so the $100 cap has a rate to apply; it has not yet been
+confirmed by a live `/v1/decisions` call through the gateway (see
+`docs/runbooks.md`).
+
 The other side of the same trade is that the **cost column is still a
 prerequisite for the fallback being usable in a budget sense**, independent of
 Azure Budgets: step 6's acceptance requires `usage-export`'s `cost` to be non-zero
@@ -3767,6 +3829,13 @@ for an Azure budget; it is the part that does not wait for one.
 
 **The invariant has three ways to break, and a review round found the second.**
 Listed together because they are the same question asked of three documents:
+
+**Amended 2026-12-15:** the invariant below was "no managed key reaches Azure".
+The guard machinery it describes (the template parity test, the override
+refusal, `composeGovernanceDesiredState`'s runtime refusal) is still in the code
+and still tested, but `UNMANAGED_PROVIDERS` is now empty because `azure` is a
+managed provider; the three paths are described as they were for the original
+constraint.
 
 - *The template.* Azure must not be in `vk-mint-template.json`. Tested (§2):
   the rewritten `vk-mint-template.test.ts` asserts that no provider the

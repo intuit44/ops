@@ -403,22 +403,24 @@ describe("the script itself, which is the call site deploy.sh runs", () => {
     return file;
   };
 
-  it("exits non-zero on a document naming an unmanaged provider", { skip: missingSpawnTools() }, () => {
+  it("exits non-zero on a document the validator refuses", { skip: missingSpawnTools() }, () => {
     // The end-to-end half of the guard: the document `deploy.sh` would publish
-    // is refused by the script, before the apply writes the parameter.
+    // is refused by the script, before the apply writes the parameter. Until
+    // 2026-12-15 the document named an unmanaged provider (`azure`); azure is
+    // managed now and `UNMANAGED_PROVIDERS` is empty, so a misplaced `inherit`
+    // inside a provider config is used — it is refused regardless.
     const file = withDocument(
       JSON.stringify({
         "someone@goodparty.org": {
-          provider_configs: [{ provider: "azure", key_ids: ["*"] }],
+          provider_configs: [{ provider: "bedrock", budgets: "inherit" }],
         },
       }),
     );
     try {
       const { status, output } = runScript(["--overrides", file]);
       assert.notEqual(status, 0, output);
-      assert.match(output, /azure/, output);
-      assert.match(output, /unmanaged by decision/, output);
-      assert.match(output, /provider_configs\[0\]\.provider/, output);
+      assert.match(output, /inherit/, output);
+      assert.match(output, /provider_configs\[0\]\.budgets/, output);
       // The file named is the one it read, not the committed one: a failure
       // that names the wrong document sends the reader to the wrong file.
       assert.ok(output.includes(file), output);

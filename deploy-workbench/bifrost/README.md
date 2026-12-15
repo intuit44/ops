@@ -228,21 +228,33 @@ role. `config.test.ts` fails on a reference to a name neither provides, and
 `deploy-workbench/ecs.test.ts` fails on a name the task definition does not
 inject.
 
-**The Azure provider, and why it cannot serve a managed key.** `providers.azure`
+**The Azure provider, and the Decision deployment.** `providers.azure`
 (step 5 of [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md))
 carries one key: the endpoint as a literal (it is a `SecretVar` that accepts
 one, and it is a public hostname, so it belongs in the reviewed file rather than
 the gateway secret), the three credentials as `env.` references, and
-`models` naming exactly the deployments `utils/foundry-models.ts` creates.
-The credential is the sentinel `PLACEHOLDER-not-a-credential` in
-`bifrost/gateway` until the plan's step 6 writes the real service principal, so
-the provider is listed by the gateway and **cannot serve a request** either way:
-no Lambda-managed key's `provider_configs` names `azure`, and the override
-validator refuses one that does. The two places that could grant it are
-`vk-mint-template.json` and `governance-overrides.json`, and both are guarded —
-the template by the parity test's `UNMANAGED_PROVIDERS` check, the overrides by
-`checkProviderConfig`'s refusal, and either document at composition time by
-`composeGovernanceDesiredState`.
+`models` naming exactly the deployments `utils/foundry-models.ts` creates —
+which since 2026-12-15 is the specialised **`Microsoft-Decision-1.1`** (version
+`1`, format `Microsoft`, served on `/v1/decisions` via Azure's
+`/providers/microsoft/v1/systemone`), not `gpt-6.2-sol`. The credential is the
+sentinel `PLACEHOLDER-not-a-credential` in `bifrost/gateway` until the plan's
+step 6 writes the real service principal.
+
+**Azure is a managed provider now.** Until 2026-12-15 no Lambda-managed key's
+`provider_configs` named `azure` and the override validator refused one that
+did. On 2026-12-15 the engineer made it managed: `vk-mint-template.json` now
+carries an `azure` entry (`allowed_models: ["Microsoft-Decision-1.1"]`,
+`key_ids: ["*"]`, `budgets: [{ "max_limit": 100, "reset_duration": "1M" }]`),
+and `UNMANAGED_PROVIDERS` is empty. The template parity test, the override
+validator and `composeGovernanceDesiredState` still enforce
+`UNMANAGED_PROVIDERS`, so a future unmanaged provider is added there as before.
+
+**The boot below is a historical record from 2026-12-10, before the 2026-12-15
+swap to Decision 1.1 and the managed-provider change.** It names `gpt-6.2-sol`
+and describes `azure` as unreachable by a managed key, both of which were true
+then and are not now; the mechanism it demonstrates (sentinel boots healthy,
+auth fails at first request; unpermitted keys get `provider_blocked`) is
+unchanged.
 
 The provider block is **boot-only** in the digest's classification
 (`providers.*.keys[].azure_key_config` in `BIFROST_BOOT_ONLY_PATHS`), because
@@ -399,7 +411,7 @@ the account's `aws/ssm` key — either a wildcard key resource or a deploy-time
 **Advanced** tier, which holds 8 KiB, since step 1 of
 [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md) moved
 it there: the standard tier's 4 KiB did not hold the Azure provider block that
-plan adds. The file is **4,598 bytes**, so there are **3,594 bytes** left rather
+plan adds. The file is **4,609 bytes**, so there are **3,583 bytes** left rather
 than the 407 the standard tier gave — and rather than the room one earlier
 version of this paragraph claimed. The 4 KiB room was recovered rather than
 always there: the file sat at 4,085 bytes, 11 under that ceiling, until the
@@ -543,12 +555,13 @@ and the sentinel is refused anywhere else, because a second spelling for "keep
 the template's" would invite a reader to think the two differ. Naming
 `provider_configs` replaces the whole list: it is a replacement set on Bifrost's
 wire, so an override that narrows one provider states the whole list it means.
-It **cannot** name a provider in `UNMANAGED_PROVIDERS` — `azure` today — and the
-refusal is what keeps a one-line document edit from giving one person, and then
-every managed key on the next tick, a provider the plan keeps unreachable.
-Allowing such an override is a deliberate change to
-`governance-desired-state.ts` and to `docs/foundry-backup-provider.md`, not an
-document edit.
+It **cannot** name a provider in `UNMANAGED_PROVIDERS` — the list is empty as of
+2026-12-15 (`azure` became a managed provider then, with its own entry and
+$100/month budget in the template) — and the refusal is what keeps a one-line
+document edit from giving one person, and then every managed key on the next
+tick, a provider the deployment declares unmanaged. Allowing such an override
+is a deliberate change to `governance-desired-state.ts` and to
+`docs/foundry-backup-provider.md`, not an document edit.
 
 The reason it is a second parameter and not more of the first is that the two
 governance documents have separate lifetimes: a per-person budget change and a

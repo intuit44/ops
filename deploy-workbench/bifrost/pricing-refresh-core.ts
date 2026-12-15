@@ -240,25 +240,35 @@ const record = (value: unknown): Record<string, unknown> =>
  * gateway's own list also carries datasheet rows for models no key allows, and
  * checking those would report every unpriced model in the catalog as a fault.
  *
- * **An unmanaged provider is not served, so it is not checked.** Step 5 of
- * `docs/foundry-backup-provider.md` configures `azure` and keeps every managed
- * key away from it (`UNMANAGED_PROVIDERS`). Leaving it in this list would hold
- * the check on a provider the fleet cannot ask for: the alarm's subject is what
- * a managed key can reach, and `azure` is not reachable by one until the plan's
- * step 6, at which point this exclusion is one entry removed and the check
- * starts covering it again. The alarm-cost argument is not the premise here —
- * measured on 2026-12-10 against the live datasheet, `azure/gpt-6.2-sol` **does**
- * carry a row (input `$2/Mtok`, output `$10/Mtok`, 922K window), and the
- * category's own note marks the figures PROVISIONAL until Azure publishes
- * them. So the exclusion is about reachability, not about a guaranteed-bare
- * name: if the row were to disappear, or the deprecation date (2027-11-17)
- * passes, that is a real regression the tick should see once `azure` is managed.
- * The exclusion is driven by `UNMANAGED_PROVIDERS` rather than by the name
- * `azure`, so a second unmanaged provider is one entry in that list and a
- * provider that becomes reachable is one entry removed — and
- * `pricing-refresh-core.test.ts` pins both directions of that, so removing
- * `azure` from the list is a test that starts checking it again rather than a
- * silent change.
+ * **A provider in `UNMANAGED_PROVIDERS` is not served, so it is not checked.**
+ * That list is **empty as of 2026-12-15**: `azure` was in it (step 5 of
+ * `docs/foundry-backup-provider.md` kept every managed key away from it) and was
+ * removed when the engineer made `azure` a managed provider with a $100/month
+ * cap in the key template. Its models (`Microsoft-Decision-1.1` since the same
+ * day, previously `gpt-6.2-sol`) are therefore checked like any other provider's,
+ * and any future unmanaged provider is excluded by being named in that list —
+ * the check reads the list, not the name `azure`. The alarm-cost argument was
+ * never the premise.
+ *
+ * **The Decision-1.1 row was measured on 2026-12-15, and it is priced.** The
+ * public datasheet at `https://getbifrost.ai/datasheet` carries four rows for it
+ * — `azure/Microsoft-Decision-1.1` (the Global Standard one: `max_input_tokens`
+ * 32,768, `input_cost_per_token` 4.2e-8 = $0.042 per 1M input tokens,
+ * `output_cost_per_token` 0, `mode: "decisions"`) plus `azure/us` (4.6e-8),
+ * `azure/eu` (5e-8) and `azure/apac` (5e-8) for the zone uplifts. That satisfies
+ * `hasModelMetadata` (a positive window and a price presence), so the freshness
+ * check finds it enriched and the budget's cost accounting has a rate to apply.
+ * Two caveats worth keeping beside the measurement: the datasheet lookup for a
+ * `DecisionRequest` first looks in `decisions` mode and then falls back to the
+ * `chat` mode (the `azure/Microsoft-Decision-1.1` row is filed under
+ * `decisions`, so the direct lookup hits); and `getBifrost.ai`'s snapshot moves,
+ * so the `pricing-refresh-core.test.ts` assertion that azure is in the served
+ * set and that a missing row would be reported is what catches a later removal.
+ * The row was **not** checked against a live `/v1/decisions` call through the
+ * gateway — that smoke call is still unrun (see `docs/runbooks.md`).
+ *
+ * `pricing-refresh-core.test.ts` pins both the empty list and that azure is
+ * covered.
  *
  * An alias's `source` is its `model_name` — the field `resolvePricing` reads
  * first, and the one `docs/bifrost-fireworks-model-metadata.md` names as what

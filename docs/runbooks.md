@@ -416,6 +416,15 @@ provider shipped **configured and deliberately unreachable**: it is in
 `PLACEHOLDER-not-a-credential` in `bifrost/gateway`, and no managed virtual key
 may name it. Four operations live here, in the order somebody would need them:
 
+**Amended 2026-12-15.** The engineer made the Azure provider a managed one:
+`vk-mint-template.json` now carries an `azure` entry
+(`allowed_models: ["Microsoft-Decision-1.1"]`, `key_ids: ["*"]`,
+`budgets: [{ "max_limit": 100, "reset_duration": "1M" }]`) for every
+Lambda-managed key, and `UNMANAGED_PROVIDERS` is empty. The old hand-minted-key
+procedure below is kept for an on-call key outside the janitor (the description
+below says why), and its model name is now `Microsoft-Decision-1.1`; the
+sentinel swap, rotation and EIP re-pin steps are unchanged.
+
 1. [Swap the sentinel for a real credential](#1-swap-the-sentinel-for-a-real-credential)
 2. [Rotate the client secret](#2-rotate-the-client-secret)
 3. [Re-pin the network allowlist](#3-re-pin-the-network-allowlist)
@@ -423,11 +432,10 @@ may name it. Four operations live here, in the order somebody would need them:
 
 Plan and reasoning: [`foundry-backup-provider.md`](./foundry-backup-provider.md).
 The resource itself: `deploy-azure/` (stack `organization/azure/main`), the
-account `goodparty-foundry` in `rg-foundry`. **Do not** add `azure` to
-`deploy-workbench/bifrost/vk-mint-template.json` or to
-`governance-overrides.json` to make the fallback reachable — those two are the
-access control, the validator refuses the second one, and the managed-key guard
-depends on them staying that way.
+account `goodparty-foundry` in `rg-foundry`. Both `vk-mint-template.json` and
+`governance-overrides.json` decide which provider entries a managed key carries;
+the validator refuses an entry naming a provider in `UNMANAGED_PROVIDERS` (empty
+today), and the managed-key guard's call chain is owned in `.github/CODEOWNERS`.
 
 **The account is reachable only from the gateway's NAT address.** Its network
 ACL is `defaultAction: Deny` with one `ipRules` entry, filled from the
@@ -722,11 +730,13 @@ the network layer, not an auth error.
 
 ### 4. Mint a hand-minted key and smoke-test the fallback
 
-**This is the access path, and it is the only one.** No Lambda-managed key ever
-carries Azure: the template does not, and the validator refuses an override that
-names it. A key created by hand in the dashboard carries no Lambda marker, so
-the janitor never touches it — which is what keeps it out of a job that
-deactivates things, and here that is a feature.
+**Since 2026-12-15 the Lambda-managed template carries Azure**, with a $100/month
+cap on the azure provider entry, so a managed key already reaches Azure. This
+section still exists for a key outside the janitor — a key created by hand in
+the dashboard carries no Lambda marker, so the janitor never touches it, which
+is what keeps it out of a job that deactivates things; and on-call may want one
+with no expiry behind the janitor's reconciliation. It is no longer the only
+access path.
 
 **The key is a credential.** It is not the service principal and does not
 replace it; it is what a client presents to the gateway. One key, held by
@@ -743,8 +753,9 @@ GW=https://bifrost.workbench.goodparty.org
 ```
 
 2. Create the key, with an Azure provider config that names **exactly** the
-   deployments `utils/foundry-models.ts` lists — one today, `gpt-6.2-sol`. An
-   empty `allowed_models` is deny-by-default, so it must name one:
+   deployments `utils/foundry-models.ts` lists — one today, `Microsoft-Decision-1.1`
+   (until 2026-12-15 it was `gpt-6.2-sol`). An empty `allowed_models` is
+   deny-by-default, so it must name one:
 
 ```sh
 curl -sS -X POST "$GW/api/governance/virtual-keys" \
@@ -755,7 +766,7 @@ curl -sS -X POST "$GW/api/governance/virtual-keys" \
     "description": "hand-minted Foundry fallback key; no lambda-managed marker on purpose. Owner: <who>. Expires: <date>.",
     "is_active": true,
     "provider_configs": [
-      { "provider": "azure", "allowed_models": ["gpt-6.2-sol"], "key_ids": ["*"] }
+      { "provider": "azure", "allowed_models": ["Microsoft-Decision-1.1"], "key_ids": ["*"] }
     ]
   }' | jq '{name, description, is_active, provider_configs}'
 ```
@@ -772,10 +783,10 @@ and the bare name (`ParseModelString` in `core/schemas/utils.go`, called from
 name. The one branch in `IsModelAllowedForProvider` that would accept a
 provider-prefixed allowlist entry requires the provider's own model list to
 carry the prefixed form, which Azure's does not — `config.json` gives it
-`["gpt-6.2-sol"]`. That is read from the pinned tag rather than exercised.
-**Verified 2026-12-10:** the key that worked was scoped to `gpt-6.2-sol` while
-the request named `azure/gpt-6.2-sol`. A prefixed entry was not tried, and this
-page does not say to use one.
+`["Microsoft-Decision-1.1"]`. That is read from the pinned tag rather than
+exercised. **Verified 2026-12-10, before the 2026-12-15 swap:** the key that
+worked was scoped to `gpt-6.2-sol` while the request named `azure/gpt-6.2-sol`.
+A prefixed entry was not tried, and this page does not say to use one.
 
 **The description must not start with the Lambda marker.** A key that does is
 one the janitor will converge and eventually deactivate, which is the opposite
@@ -787,23 +798,60 @@ of what this key is for.
 4. **Smoke-test before anything is pointed at it.** A fallback whose credential
    was never exercised is a fallback nobody knows is broken.
 
+**Amended 2026-12-15 — the deployment is `Microsoft-Decision-1.1` now, which
+answers `/v1/decisions`, not `/v1/chat/completions`.** Its `config.json` models
+entry is `["Microsoft-Decision-1.1"]`, its `access` is the System One decisions
+shape (`questions` array with `type: predicate | choice | score`), and the
+old `azure/gpt-6.2-sol` chat smoke test is kept below only as what was verified
+on 2026-12-10. The decision smoke test (verified shape from the Bifrost v2.7.0
+OpenAPI schema and Microsoft's `use-foundry-models-microsoft-decision` page; the
+live call on this deployment has **not** been run yet):
+
+```sh
+curl -sS -X POST "$GW/v1/decisions" \
+  -H "Authorization: Bearer $FOUNDRY_KEY" \
+  -H 'content-type: application/json' \
+  -d '{
+    "model": "azure/Microsoft-Decision-1.1",
+    "input": "Customer says: I was charged twice for the same order.",
+    "questions": [
+      { "type": "choice", "name": "team", "instructions": "Which team should handle this?",
+        "choices": [{ "value": "billing", "description": "Charges, invoices, refunds" }, { "value": "technical", "description": "Bugs and outages" }] }
+    ]
+  }' | jq '{model, answers, usage}'
+```
+
+A success is `answers[0].choice` with `probabilities` and a non-empty `usage`.
+The hostname is the same Foundry account endpoint; Azure's `azure-native`
+models entry is the bare deployment name `Microsoft-Decision-1.1`, so the
+prefixed form `azure/Microsoft-Decision-1.1` is the one to send (the same
+prefix rule as below). The Azure deployment's `format` is `Microsoft` (not
+`OpenAI`), and a deployment declared `OpenAI` is rejected by Azure.
+
+**The chat section that follows is the 2026-12-10 record for `gpt-6.2-sol`,
+kept because the prefix/route distinctions it documents still apply to any
+model on this gateway and Microsoft-Decision answers the same way.**
+
 **Name the provider in the request, and know which route you are on.** Two
 things about this call matter on 2026-12-10's evidence, and only the first of
 them was the cause of the failure:
 
-- **the model is `azure/gpt-6.2-sol`, not `gpt-6.2-sol`.** On the live gateway
-  on 2026-12-10 a call with `"model": "gpt-6.2-sol"` came back `400 could not
-  auto resolve a provider for the request, please specify a provider
-  explicitly`, and the same key and body with `"model": "azure/gpt-6.2-sol"`
-  succeeded. The likely reason is in `config.json`: the Azure key declares the
-  deployment as `gpt-6.2-sol` and the Bedrock key declares
-  `global.openai.gpt-6.2-sol`, which is a *different string*. That is not the
-  whole story and the page should not pretend it is — a pinned-image boot on
-  the same day, against a local gateway and `/v1`, resolved the **bare** name to
-  `azure` and failed later on the sentinel credential. So resolution of the bare
-  name depends on what the gateway's model catalogue holds at the time, and a
-  prefix is the one form that does not. Use it.
-- **the route is `/v1/chat/completions`.** The gateway also answers on
+- **the model is `azure/gpt-6.2-sol`, not `gpt-6.2-sol`** (until 2026-12-15;
+  the same `azure/` prefix rule applies to `Microsoft-Decision-1.1`). On the
+  live gateway on 2026-12-10 a call with `"model": "gpt-6.2-sol"` came back
+  `400 could not auto resolve a provider for the request, please specify a
+  provider explicitly`, and the same key and body with
+  `"model": "azure/gpt-6.2-sol"` succeeded. The likely reason is in
+  `config.json`: the Azure key declared the deployment as `gpt-6.2-sol` and the
+  Bedrock key declares `global.openai.gpt-6.2-sol`, which is a *different
+  string*. That is not the whole story and the page should not pretend it is —
+  a pinned-image boot on the same day, against a local gateway and `/v1`,
+  resolved the **bare** name to `azure` and failed later on the sentinel
+  credential. So resolution of the bare name depends on what the gateway's
+  model catalogue holds at the time, and a prefix is the one form that does not.
+  Use it.
+- **the route is `/v1/chat/completions`** for chat models; Decision 1.1's
+  route is `/v1/decisions` (see above). The gateway also answers chat on
   `/openai/v1/chat/completions`, the OpenAI-shaped integration route that
   exists for harnesses pointed at `/openai` with `OPENAI_API_KEY`
   ([`bifrost-gateway.md`](./bifrost-gateway.md), "How a coding harness reaches

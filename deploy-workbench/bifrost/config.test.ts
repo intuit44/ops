@@ -192,8 +192,17 @@ const ENV_REFERENCE = /^env\.([A-Z][A-Z0-9_]*)$/;
  * $1.00 / $3.00 against GLM 5.3's $1.68 / $5.28, with Kimi K3.1 still holding
  * the frontier open-weight slot. The class stays at eight either way, which is
  * the size the weekly review aims for.
+ *
+ * `azure` carries a *specialised* model rather than a chat class: on 2026-12-15
+ * the GPT-6.2-Sol deployment was deprovisioned and `Microsoft-Decision-1.1`
+ * took its place, reachable on Bifrost's `/v1/decisions` route and not a
+ * stand-in for any served chat class. It is listed here because it is the
+ * gateway's third configured provider and the class set is now what pins
+ * every provider in `config.json`; the "agreed eight" below is the chat fleet
+ * and this is the one non-chat entry.
  */
 const SERVED_MODEL_CLASSES: Record<string, string[]> = {
+  azure: ["Microsoft-Decision-1.1"],
   bedrock: [
     "global.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-opus-5-5",
@@ -690,13 +699,9 @@ describe("bifrost config.json", () => {
     }
     // And no provider outside those decided on: every provider in the file is
     // one whose classes this test pins, or one declared unmanaged by decision.
-    //
-    // The equality that used to be here (providers in the file == keys of
-    // SERVED_MODEL_CLASSES) held only while every configured provider was also
-    // a managed one. `azure` breaks that on purpose: the gateway serves it, no
-    // managed key may reach it, and a test that refused the provider outright
-    // would make the plan's whole design inexpressible (plan §2, "The two tests
-    // that currently make this state inexpressible").
+    // Since 2026-12-15 `azure` is in `SERVED_MODEL_CLASSES` (the specialised
+    // Decision-1.1 model), and `UNMANAGED_PROVIDERS` is empty; the check stays
+    // generic so it still catches a provider added with no decision behind it.
     const unmanaged = new Set<string>(UNMANAGED_PROVIDERS);
     for (const name of Object.keys(config.providers ?? {})) {
       assert.ok(
@@ -714,16 +719,14 @@ describe("bifrost config.json", () => {
     }
   });
 
-  it("declares azure as a configured provider no managed key may reach", () => {
-    // Step 5 of `docs/foundry-backup-provider.md`: the provider exists so the
-    // gateway can serve it, and is provably unreachable because no managed
-    // key's `provider_configs` may name it (`UNMANAGED_PROVIDERS`, enforced by
-    // the override validator and the template parity test). What this test
-    // pins is the config half: the shape Bifrost needs to construct the
-    // provider at all, and the fact that its credential is an `env.`
-    // reference resolved by the task.
+  it("declares azure as a configured provider serving the Decision deployment", () => {
+    // The provider exists, carries the Entra service-principal credential and
+    // names exactly the deployments `utils/foundry-models.ts` creates. Since
+    // 2026-12-15 it is a managed provider too (see `vk-mint-template.json`), so
+    // the old `isUnmanagedProvider("azure")` assertion is gone: `azure` is no
+    // longer in `UNMANAGED_PROVIDERS`.
     const config = loadConfig();
-    assert.ok(isUnmanagedProvider("azure"));
+    assert.equal(isUnmanagedProvider("azure"), false, "azure is a managed provider now; the template gives every key a $100/mo azure entry");
     const azure = provider(config, "azure");
     assert.ok(azure.keys.length > 0, "the azure provider has no key, so it serves nothing");
 

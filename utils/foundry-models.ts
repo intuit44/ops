@@ -17,10 +17,14 @@
  * class is in exactly one of: deployed here, a declared gap with a reason, or
  * pending a deployment of its own.
  *
- * Step 4 creates exactly `FOUNDRY_DEPLOYMENTS` — one entry today, `gpt-6.2-sol`.
- * Each later promotion is its own PR that moves one class from
- * `FOUNDRY_PENDING` into `FOUNDRY_DEPLOYMENTS`, which is why the pending list
- * exists at all: a two-state test would be red on the commit that introduces it.
+ * Step 4 creates exactly `FOUNDRY_DEPLOYMENTS`. On 2026-12-15 the one entry
+ * changed from `gpt-6.2-sol` to the specialised `Microsoft-Decision-1.1`
+ * (`covers: null`): the GPT deployment was deprovisioned and the plan's own
+ * illustration of a specialised model took its place. `openai.gpt-6.2-sol`
+ * is therefore back in `FOUNDRY_PENDING` rather than deployed. Each later
+ * promotion is its own PR that moves one class from `FOUNDRY_PENDING` into
+ * `FOUNDRY_DEPLOYMENTS`, which is why the pending list exists at all: a
+ * two-state test would be red on the commit that introduces it.
  */
 
 import { WORKBENCH_MODELS } from "./bedrock-models";
@@ -33,6 +37,12 @@ export type FoundryDeployment = {
   model: string;
   version: string;
   /**
+   * The deployment model's `format`, as Azure's `deployment create` takes it:
+   * `OpenAI` for the Azure OpenAI family, `Microsoft` for Microsoft's own
+   * specialised models (the Decision family).
+   */
+  format: "OpenAI" | "Microsoft";
+  /**
    * The served class this stands in for, or `null` for a specialised model.
    * A `null` entry is reachable only by a client that sends its own request
    * type; the plan's Microsoft-Decision illustration is the case, and it is
@@ -40,12 +50,14 @@ export type FoundryDeployment = {
    */
   covers: string | null;
   /**
-   * `covered` or `narrowed`. A gap has no deployment, so it cannot be a value
-   * here — it is a `FoundryGap`. `unverified` is likewise absent: an unverified
-   * class has no entry until somebody confirms the deployment exists, which is
-   * what step 4 does for Sol.
+   * `covered`, `narrowed` or `specialised`. A gap has no deployment, so it
+   * cannot be a value here — it is a `FoundryGap`. `unverified` is likewise
+   * absent: an unverified class has no entry until somebody confirms the
+   * deployment exists, which is what step 4 does for Sol. `specialised` is a
+   * deployment with `covers: null`: it answers its own request type rather than
+   * standing in for one of the served chat classes.
    */
-  verdict: "covered" | "narrowed";
+  verdict: "covered" | "narrowed" | "specialised";
   note?: string;
 };
 
@@ -62,25 +74,27 @@ export type FoundryPending = {
 /**
  * The deployments this project creates.
  *
- * Sol first, and deliberately first: it is the one model §5.2 says is certainly
- * deployable, and its deployment is what step 4's apply proves the project,
- * the credential chain and the account component all work.
+ * One entry, the specialised decision model, changed on 2026-12-15: the
+ * `gpt-6.2-sol` deployment was deprovisioned and `Microsoft-Decision-1.1` took
+ * its place. Its `covers: null` marks it as a specialised model — served on
+ * Bifrost's decision request type (`/v1/decisions`, routed to Azure's
+ * `/providers/microsoft/v1/systemone`), not as a stand-in for any served chat
+ * class — and `openai.gpt-6.2-sol` is back in `FOUNDRY_PENDING`.
  *
- * The deployment name is the wire id. **Step 5** adds the `config.json` Azure
- * key carrying exactly these names, and a test beside the class assertions holds
- * the two together then; until that lands there is no gateway entry to compare
- * against, which is why nothing here asserts one. Renaming a deployment after
- * step 5 is a red suite rather than a gateway listing a deployment that does not
- * exist.
+ * The deployment name is the wire id. `config.json`'s Azure key carries exactly
+ * these names, and a test beside the class assertions holds the two together;
+ * renaming a deployment is a red suite rather than a gateway listing a
+ * deployment that does not exist.
  */
 export const FOUNDRY_DEPLOYMENTS: FoundryDeployment[] = [
   {
-    deployment: "gpt-6.2-sol",
-    model: "gpt-6.2-sol",
-    version: "2026-11-17",
-    covers: "openai.gpt-6.2-sol",
-    verdict: "covered",
-    note: "the certain half of §5.2's mapping; deployed first because a deployment that cannot be created is not a way to answer a question",
+    deployment: "Microsoft-Decision-1.1",
+    model: "Microsoft-Decision-1.1",
+    version: "1",
+    format: "Microsoft",
+    covers: null,
+    verdict: "specialised",
+    note: "the plan's Microsoft-Decision illustration (§5.5), replacing the GPT-6.2-Sol deployment on 2026-12-15; serves decisions on /providers/microsoft/v1/systemone, not chat",
   },
 ];
 
@@ -126,6 +140,15 @@ export const FOUNDRY_GAPS: FoundryGap[] = [
  * nobody looks at is exactly the state it prevents.
  */
 export const FOUNDRY_PENDING: FoundryPending[] = [
+  {
+    // Was the deployed class until 2026-12-15, when its deployment was
+    // deprovisioned in favour of Microsoft-Decision-1.1. Same mapping as
+    // §5.2's covered row; pending until somebody promotes it again.
+    covers: "openai.gpt-6.2-sol",
+    deployment: "gpt-6.2-sol",
+    because:
+      "§5.2 covered; the Azure deployment was deprovisioned on 2026-12-15 to host Microsoft-Decision-1.1, and this class is promoted back as its own PR",
+  },
   {
     covers: "openai.gpt-6.1-terra",
     deployment: "gpt-6.1-terra",
