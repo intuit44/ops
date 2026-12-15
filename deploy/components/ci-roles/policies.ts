@@ -1947,10 +1947,7 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
     {
       Sid: "CreatePreviewWebAnswerGateway",
       Effect: "Allow",
-      Action: [
-        "bedrock-agentcore:CreateGateway",
-        "bedrock-agentcore:TagResource",
-      ],
+      Action: ["bedrock-agentcore:CreateGateway"],
       Resource: PREVIEW_GATEWAYS,
       Condition: PREVIEW_REQUEST_TAGS,
     },
@@ -1972,6 +1969,15 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
       ],
       Resource: PREVIEW_GATEWAYS,
       Condition: PREVIEW_RESOURCE_TAG,
+    },
+    {
+      // Tagging an existing Gateway is never needed: the provider sets both
+      // tags on create in the same request, and Stack teardown uses no tags.
+      Sid: "TagPreviewWebAnswerGatewayOnCreate",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:TagResource"],
+      Resource: PREVIEW_GATEWAYS,
+      Condition: PREVIEW_REQUEST_TAGS,
     },
     {
       Sid: "ListPreviewGateways",
