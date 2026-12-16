@@ -97,8 +97,8 @@ export const loadDatabricksClient =
 
 /**
  * The requester's Databricks principal, `users/<userName>`, or null when no
- * Databricks user has this email. Eligibility is checked in Identity Center
- * before this runs.
+ * Databricks user has this email. Group-gated roles are checked in Identity
+ * Center before this runs; a `databricks-user` role relies on this lookup.
  */
 export const findDatabricksPrincipal = async (
   client: DatabricksClient,

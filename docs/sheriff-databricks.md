@@ -1,9 +1,9 @@
 # Break glass for Databricks roles
 
 > **Status: live.** The code is in `deploy-infrastructure/sheriff/`, and the
-> Databricks roles have been granted through `/breakglass` since 2026-12-03.
-> If the Databricks credentials are missing from the `sheriff` secret, requests
-> refuse with a "not set up yet" error.
+> Databricks roles are granted through `/breakglass`. If the Databricks
+> credentials are missing from the `sheriff` secret, requests refuse with a
+> "not set up yet" error.
 
 This extends [`sheriff.md`](./sheriff.md), the `/breakglass` tool that is the
 only way to get AWS admin, so it can also grant three Databricks Unity Catalog
