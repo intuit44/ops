@@ -10,8 +10,8 @@ name: Pulumi preview
 # though they cannot obtain an OIDC token.
 #
 # Third-party actions are pinned by commit SHA here, unlike the rest of the
-# repo's workflows: this job holds AWS credentials (and, for `azure`, the
-# read-only Entra preview credential) and runs PR-authored code.
+# repo's workflows: this job holds AWS credentials (and, for `azure` and `gcp`,
+# their read-only preview credentials) and runs PR-authored code.
 
 on:
   pull_request:
@@ -21,9 +21,14 @@ on:
       - "deploy-workbench/**"
       - "deploy-infrastructure/**"
       - "deploy-azure/**"
+      - "deploy-gcp/**"
       - "delegate/**"
-      # A shared input: all four AWS projects import the account ids from it, so
-      # an edit here changes their plans and must start a preview.
+      # A shared input: the four AWS projects import the account ids from it,
+      # and azure reaches it through `utils/foundry-models.ts` ->
+      # `utils/bedrock-models.ts`, so an edit here changes their plans and must
+      # start a preview. `deploy-gcp/` imports nothing from `utils/` at program
+      # time, so the matrix builder does not emit `gcp` for it
+      # (docs/gcp-pulumi.md §8.1).
       - "utils/accounts.ts"
       # Azure's own shared input, listed separately from the group above: the
       # only Pulumi program that imports it is `deploy-azure/`, so folding it
@@ -137,20 +142,28 @@ jobs:
             });
             const paths = files.map((f) => f.filename);
             const any = (re) => paths.some((p) => re.test(p));
-            // Shared inputs any project's preview depends on.
+            // Shared inputs any project's preview depends on: the dependency
+            // manifests, the compiler config, the Node version and this
+            // workflow itself.
             const shared =
-              /^(package\.json|package-lock\.json|tsconfig\.json|\.nvmrc|utils\/accounts\.ts|\.github\/workflows\/pulumi-preview\.yml)$/;
+              /^(package\.json|package-lock\.json|tsconfig\.json|\.nvmrc|\.github\/workflows\/pulumi-preview\.yml)$/;
+            // `utils/accounts.ts` is read by the four AWS projects and by
+            // azure (through `utils/foundry-models.ts` -> `utils/bedrock-models.ts`),
+            // but by nothing in `deploy-gcp/` at program time (`docs/gcp-pulumi.md`
+            // §8.1): an account-id edit cannot change a gcp plan, so the gcp
+            // entry below does not match it.
+            const accounts = /^utils\/accounts\.ts$/;
             const matrix = [];
-            if (any(/^(deploy\/|delegate\/)/) || any(shared)) {
+            if (any(/^(deploy\/|delegate\/)/) || any(shared) || any(accounts)) {
               matrix.push({ project: "ops", dir: "deploy", build: true });
             }
-            if (any(/^deploy-org\//) || any(shared)) {
+            if (any(/^deploy-org\//) || any(shared) || any(accounts)) {
               matrix.push({ project: "org", dir: "deploy-org", build: false });
             }
             // No `dist/lambda` archive here, so no `npm run build`; the
             // preview compiles the program through ts-node with the deps
             // `npm ci` installed.
-            if (any(/^deploy-workbench\//) || any(shared)) {
+            if (any(/^deploy-workbench\//) || any(shared) || any(accounts)) {
               matrix.push({
                 project: "workbench",
                 dir: "deploy-workbench",
@@ -158,7 +171,7 @@ jobs:
               });
             }
             // Same as workbench: no `dist/lambda` archive, so no build.
-            if (any(/^deploy-infrastructure\//) || any(shared)) {
+            if (any(/^deploy-infrastructure\//) || any(shared) || any(accounts)) {
               matrix.push({
                 project: "infrastructure",
                 dir: "deploy-infrastructure",
@@ -171,11 +184,20 @@ jobs:
             if (
               any(/^deploy-azure\//) ||
               any(/^utils\/foundry-models\.ts$/) ||
-              any(shared)
+              any(shared) ||
+              any(accounts)
             ) {
               matrix.push({
                 project: "azure",
                 dir: "deploy-azure",
+                build: false,
+              });
+            }
+            // Same as workbench: no `dist/lambda` archive, so no build.
+            if (any(/^deploy-gcp\//) || any(shared)) {
+              matrix.push({
+                project: "gcp",
+                dir: "deploy-gcp",
                 build: false,
               });
             }
@@ -229,6 +251,33 @@ jobs:
         with:
           pulumi-version: "^3"
 
+      # The `gcp` entry's Google credential, separate from the AWS role and not
+      # a widening of it: the preview workload identity pool
+      # `github-ops-preview` is its own pool (docs/gcp-pulumi.md §5.3), whose
+      # provider's attribute condition admits only this repository's
+      # `pull_request` events, and whose `workloadIdentityUser` binding names
+      # the read-only (`roles/viewer`) preview service account on that pool's
+      # repository-scoped principalSet. The deploy pool and the deploy
+      # account's binding are untouched and admit no PR ref. Scoped to the
+      # `gcp` matrix entry so the other projects' jobs never mint a Google
+      # token.
+      #
+      # `token_format: access_token` forces the OIDC exchange here rather than
+      # lazily when the provider first reads a Google API, so a green job is
+      # evidence the condition accepted the `pull_request` subject. The action
+      # leaves the credentials file in ADC, which is the only credential the
+      # `@pulumi/gcp` provider reads (index.ts sets no credential input); no
+      # `gcloud` login is needed, and the job declares no environment (the
+      # deploy workflow's `gcp-deploy` subject is not presentable from a
+      # `pull_request`, and must not be).
+      - name: Authenticate to Google Cloud
+        if: matrix.project == 'gcp'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_PREVIEW_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PREVIEW_SA_MAIN }}
+          token_format: access_token
+
       - name: Preview
         id: preview
         working-directory: ${{ matrix.dir }}
@@ -272,6 +321,16 @@ jobs:
           ARM_USE_OIDC: "true"
           ARM_CLIENT_ID: ${{ vars.AZURE_PREVIEW_CLIENT_ID }}
           ARM_TENANT_ID: ${{ vars.AZURE_PREVIEW_TENANT_ID }}
+          # The `gcp` entry's input, inert for the AWS and azure projects.
+          # `deploy-gcp/deploy.sh` requires `GCP_STACK` in CI and exits when it
+          # is unset; `main` is the only stack in `deploy-gcp/projects.ts`
+          # (docs/gcp-pulumi.md §2.2), and a second stack adds a matrix
+          # dimension there. The project id is deliberately not passed here:
+          # `deploy.sh` resolves it from that table through `tsx` and sets it
+          # as the `gcpProject` stack config. `PREVIEW` is not an environment
+          # input either — `deploy.sh` derives it from `PULUMI_MODE=preview`,
+          # which the command below already sets.
+          GCP_STACK: main
         run: |
           set -u
           json="/tmp/${PROJECT}.json"

@@ -541,3 +541,180 @@ describe("the workflow is reachable from npm test and tsc", () => {
     assert.equal(pkg.dependencies?.["@pulumi/gcp"], undefined);
   });
 });
+
+describe("the PR preview workflow covers gcp without widening it", () => {
+  const PREVIEW = read(".github/workflows/pulumi-preview.yml");
+  const PREVIEW_CODE = codeOnly(PREVIEW);
+
+  /** The matrix builder's `script:` block, dedented, so it can be executed. */
+  const matrixScript = (): string => {
+    const lines = PREVIEW.split("\n");
+    const idLine = lines.findIndex((line) => /^\s+id: matrix\s*$/.test(line));
+    assert.notEqual(idLine, -1, "pulumi-preview.yml has no matrix step");
+    let scriptLine = idLine;
+    while (scriptLine < lines.length && !/^\s+script: \|\s*$/.test(lines[scriptLine])) {
+      scriptLine++;
+    }
+    assert.ok(scriptLine < lines.length, "the matrix step has no script block");
+    const indent = lines[scriptLine].match(/^(\s*)/)?.[1].length ?? 0;
+    const body: string[] = [];
+    for (let i = scriptLine + 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.trim() === "") {
+        body.push("");
+        continue;
+      }
+      if ((line.match(/^(\s*)/)?.[1].length ?? 0) <= indent) break;
+      body.push(line.slice(indent + 2));
+    }
+    return body.join("\n");
+  };
+
+  /**
+   * Run the matrix builder against a changed-file list, the way the workflow's
+   * `github-script` step does: `context`, `github` and `core` are the only
+   * globals it reads. `github.paginate` returns the files as page items, so no
+   * page mechanics are needed for the assertions below.
+   */
+  const matrixFor = async (
+    paths: string[],
+  ): Promise<Array<{ project: string; dir: string; build: boolean }>> => {
+    let output = "";
+    const context = {
+      repo: { owner: "thegoodparty", repo: "ops" },
+      payload: { pull_request: { number: 1 } },
+    };
+    const github = {
+      paginate: async () => paths.map((filename) => ({ filename })),
+      rest: {
+        pulls: {
+          listFiles: async () => ({}),
+          get: async () => ({ data: {} }),
+        },
+      },
+    };
+    const core = {
+      setOutput: (name: string, value: string) => {
+        if (name === "value") output = value;
+      },
+    };
+    const runner = new Function(
+      "context",
+      "github",
+      "core",
+      `return (async () => {\n${matrixScript()}\n})();`,
+    ) as (
+      context: unknown,
+      github: unknown,
+      core: unknown,
+    ) => Promise<void>;
+    await runner(context, github, core);
+    assert.notEqual(output, "", "the matrix builder set no `value` output");
+    return JSON.parse(output) as Array<{ project: string; dir: string; build: boolean }>;
+  };
+
+  // `deploy/**` does not match `deploy-gcp/**` (the trailing slash is
+  // literal), so the project needs its own path-filter entry.
+  it("lists deploy-gcp in the path filter beside deploy/**", () => {
+    assert.match(PREVIEW_CODE, /- "deploy-gcp\/\*\*"/);
+    assert.match(PREVIEW_CODE, /- "deploy\/\*\*"/);
+  });
+
+  // `deploy-gcp/` imports nothing from `utils/` at program time, so
+  // `utils/accounts.ts` must not trigger a gcp preview; the rest of `shared`
+  // must. This is the reason the matrix builder tests inputs against changed
+  // paths rather than only asserting the predicate's text.
+  it("emits gcp for deploy-gcp and the shared inputs, not for account ids", async () => {
+    const projectsFor = async (paths: string[]) =>
+      (await matrixFor(paths)).map((entry) => entry.project);
+
+    assert.deepEqual(await projectsFor(["deploy-gcp/index.ts"]), ["gcp"]);
+    assert.ok(
+      (await projectsFor(["deploy-gcp/deploy-gcp.test.ts"])).includes("gcp"),
+      "a test-only deploy-gcp edit must preview gcp",
+    );
+    for (const shared of [
+      "package.json",
+      "package-lock.json",
+      "tsconfig.json",
+      ".nvmrc",
+      ".github/workflows/pulumi-preview.yml",
+    ]) {
+      const projects = await projectsFor([shared]);
+      assert.ok(projects.includes("gcp"), `${shared} must preview gcp`);
+    }
+    // An account-id edit is the AWS projects' (and azure's) input and not
+    // gcp's: a gcp preview for it would be a job whose plan cannot change.
+    const accountEdit = await projectsFor(["utils/accounts.ts"]);
+    assert.equal(accountEdit.includes("gcp"), false);
+    assert.deepEqual(accountEdit.sort(), [
+      "azure",
+      "infrastructure",
+      "ops",
+      "org",
+      "workbench",
+    ]);
+    // An unrelated path previews nothing.
+    assert.deepEqual(await projectsFor(["README.md"]), []);
+    assert.deepEqual(await projectsFor(["utils/foundry-models.ts"]), ["azure"]);
+  });
+
+  it("emits the gcp entry with the project's own dir and no build", async () => {
+    const entries = (await matrixFor(["deploy-gcp/index.ts"])).filter(
+      (entry) => entry.project === "gcp",
+    );
+    assert.deepEqual(entries, [{ project: "gcp", dir: "deploy-gcp", build: false }]);
+  });
+
+  // The preview identity is a second Google credential, separate from the
+  // deploy pool, and only the gcp matrix entry mints it.
+  it("authenticates to Google Cloud through the preview pool for gcp only", () => {
+    const authStart = PREVIEW_CODE.indexOf("name: Authenticate to Google Cloud");
+    assert.notEqual(authStart, -1, "no Google auth step in pulumi-preview.yml");
+    const next = PREVIEW_CODE.indexOf("\n      - ", authStart + 1);
+    const auth = PREVIEW_CODE.slice(authStart, next === -1 ? undefined : next);
+    assert.match(auth, /google-github-actions\/auth@[0-9a-f]{40}/);
+    assert.match(auth, /if: matrix\.project == 'gcp'/);
+    assert.match(
+      auth,
+      /workload_identity_provider: \$\{\{ vars\.GCP_PREVIEW_WIF_PROVIDER \}\}/,
+    );
+    assert.match(auth, /service_account: \$\{\{ vars\.GCP_PREVIEW_SA_MAIN \}\}/);
+    assert.match(auth, /token_format: access_token/);
+    // No custom audience: the preview provider is the default-audience shape,
+    // same as the deploy one.
+    assert.equal(/^\s+audience:/m.test(auth), false);
+  });
+
+  // The env the preview step passes for the gcp entry, verified against
+  // deploy-gcp/deploy.sh and deploy-gcp/index.ts. GCP_STACK is required in CI
+  // (deploy.sh exits when it is unset); the project id is deliberately not an
+  // env input (`deploy.sh` reads it from projects.ts), and PREVIEW is derived
+  // from PULUMI_MODE, which the preview step already sets for every project.
+  it("passes GCP_STACK to deploy.sh and no duplicate project id", () => {
+    const previewStart = PREVIEW_CODE.indexOf("name: Preview");
+    assert.notEqual(previewStart, -1);
+    const previewBlock = PREVIEW_CODE.slice(previewStart);
+    assert.match(previewBlock, /^\s+GCP_STACK: main$/m);
+    assert.match(previewBlock, /PULUMI_MODE=preview/);
+    // The project id is read from projects.ts by deploy.sh, never passed in
+    // the workflow (the same rule deploy-gcp.yml pins).
+    assert.equal(/GCP_PROJECT:/.test(PREVIEW_CODE), false);
+    assert.equal(/data-engineering-516720/.test(PREVIEW_CODE), false);
+    // `PREVIEW` is a shell variable inside deploy.sh, not an env input.
+    assert.equal(/^\s+PREVIEW:/m.test(PREVIEW_CODE), false);
+  });
+
+  // A pull_request run cannot present the `gcp-deploy` environment subject and
+  // must not add a gcloud login: google-github-actions/auth leaves the
+  // credentials file in ADC, which is the only Google credential the provider
+  // reads.
+  it("runs no gcloud login and declares no environment", () => {
+    assert.equal(/gcloud\s+auth\s+login/.test(PREVIEW_CODE), false);
+    assert.equal(/^\s+environment:/m.test(PREVIEW_CODE), false);
+    assert.match(
+      PREVIEW_CODE,
+      /permissions:\n\s+contents: read\n\s+id-token: write\n\s+pull-requests: write/,
+    );
+  });
+});
