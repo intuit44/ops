@@ -193,17 +193,22 @@ const ENV_REFERENCE = /^env\.([A-Z][A-Z0-9_]*)$/;
  * the frontier open-weight slot. The class stays at eight either way, which is
  * the size the weekly review aims for.
  *
- * `azure` carries a *specialised* model rather than a chat class: on 2026-12-15
- * the GPT-6.2-Sol deployment was deprovisioned and the `Microsoft-Decision-1.1`
- * model took its place, deployed as `decision-1-1` (Azure rejects `Microsoft`
- * as a reserved word in a deployment name), reachable on Bifrost's
- * `/v1/decisions` route and not a stand-in for any served chat class. It is
- * listed here because it is the gateway's third configured provider and the
- * class set is now what pins every provider in `config.json`; the "agreed
- * eight" below is the chat fleet and this is the one non-chat entry.
+ * `azure` carries two *specialised* models rather than chat classes: on
+ * 2026-12-15 the GPT-6.2-Sol deployment was deprovisioned and the
+ * `Microsoft-Decision-1.1` model took its place, deployed as `decision-1-1`
+ * (Azure rejects `Microsoft` as a reserved word in a deployment name),
+ * reachable on Bifrost's `/v1/decisions` route and not a stand-in for any served
+ * chat class; and on 2026-12-16 `gpt-6-luna` (version `2026-09-22`, format
+ * `OpenAI`) joined it, the only model Microsoft's Decisions API supports,
+ * deployed as `gpt-6-luna` and reachable on the same gateway `/v1/decisions`
+ * route via Azure's `/openai/v1/decisions`. Neither is one of the served chat
+ * classes. They are listed here because `azure` is the gateway's third
+ * configured provider and the class set is now what pins every provider in
+ * `config.json`; the "agreed eight" below is the chat fleet and these are the
+ * non-chat entries.
  */
 const SERVED_MODEL_CLASSES: Record<string, string[]> = {
-  azure: ["decision-1-1"],
+  azure: ["decision-1-1", "gpt-6-luna"],
   bedrock: [
     "global.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-opus-5-5",
@@ -720,7 +725,7 @@ describe("bifrost config.json", () => {
     }
   });
 
-  it("declares azure as a configured provider serving the Decision deployment", () => {
+  it("declares azure as a configured provider serving the decision deployments", () => {
     // The provider exists, carries the Entra service-principal credential and
     // names exactly the deployments `utils/foundry-models.ts` creates. Since
     // 2026-12-15 it is a managed provider too (see `vk-mint-template.json`), so
@@ -789,24 +794,45 @@ describe("bifrost config.json", () => {
       // that creates them, so the gateway cannot name a deployment the Pulumi
       // program did not build. Like the Fireworks key, the listed name is the
       // model's catalogue name and the alias's `model_id` is the wire id
-      // (the deployment name), so /v1/models keeps the datasheet row.
+      // (the deployment name), so /v1/models keeps the datasheet row. For
+      // `gpt-6-luna` the catalogue name, the wire id and the deployment name
+      // are the same string; `Microsoft-Decision-1.1` is aliased to
+      // `decision-1-1` because Azure rejects `Microsoft` as a reserved word in a
+      // deployment name.
       const wireIds = key.models.map((model) => wireId(key, model));
       assert.deepEqual(
         [...wireIds].sort(),
         [...foundryDeploymentNames()].sort(),
         "the azure key's deployments drifted from FOUNDRY_DEPLOYMENTS: a wire id here is a deployment that exists, and one missing is a class the fallback cannot reach",
       );
+      assert.deepEqual(
+        [...key.models].sort(),
+        ["Microsoft-Decision-1.1", "gpt-6-luna"],
+        "the azure key's served model names drifted from the two specialised decisions models",
+      );
+      const expectedAliases: Record<string, { model_id: string; model_name: string }> = {
+        "Microsoft-Decision-1.1": {
+          model_id: "decision-1-1",
+          model_name: "Microsoft-Decision-1.1",
+        },
+        "gpt-6-luna": {
+          model_id: "gpt-6-luna",
+          model_name: "gpt-6-luna",
+        },
+      };
       for (const model of key.models) {
         const alias = key.aliases?.[model];
         assert.ok(alias, `azure model ${model} has no alias, so it would be priced and listed bare`);
+        const expected = expectedAliases[model];
+        assert.ok(expected, `azure model ${model} has no expected alias mapping`);
         assert.equal(
           alias.model_id,
-          "decision-1-1",
-          `azure alias ${model} must send the decision-1-1 deployment name to Azure`,
+          expected.model_id,
+          `azure alias ${model} must send the ${expected.model_id} deployment name to Azure`,
         );
         assert.equal(
           alias.model_name,
-          "Microsoft-Decision-1.1",
+          expected.model_name,
           `azure alias ${model} must name the canonical model the datasheet prices`,
         );
       }
