@@ -3,6 +3,7 @@ import type { ToolSet } from 'ai'
 import type { ResolveModel } from './providers'
 import { BEDROCK_MAX_OUTPUT_TOKENS, isBedrockModel, PROVIDER_OPTIONS } from './providers'
 import type { Agent, Prepared, RunContext, RunResult, RunUsage, World } from './types'
+import { telemetrySettings, withRunTrace } from './tracing'
 
 // A run has three phases, and only the middle one is open-ended:
 //
@@ -63,6 +64,21 @@ export const runAgent = async <Input, Prompt, Output>(
   options: RunOptions<Prompt>,
 ): Promise<RunResult<Output>> => {
   const runId = options.runId ?? crypto.randomUUID()
+  // Everything a run does hangs off this one span, so a trace is a run and its
+  // model and tool calls. No-op unless the collector is configured.
+  return withRunTrace(
+    { agentId: agent.id, runId, model: agent.model },
+    () => runPhases(agent, request, log, options, runId),
+  )
+}
+
+const runPhases = async <Input, Prompt, Output>(
+  agent: Agent<Input, Prompt, Output>,
+  request: Input,
+  log: RunContext['log'],
+  options: RunOptions<Prompt>,
+  runId: string,
+): Promise<RunResult<Output>> => {
   const requestedWorld: World = {
     instant: options.world?.instant ?? new Date().toISOString(),
     pages: options.world?.pages ?? {},
@@ -141,6 +157,7 @@ const runLoop = async <Prompt, Output>(
   let usage = emptyUsage()
   let steps = 0
   let hitStepCap = false
+  const telemetry = telemetrySettings(agent.id)
 
   try {
     const result = await generateText({
@@ -165,6 +182,7 @@ const runLoop = async <Prompt, Output>(
       toolChoice: 'auto',
       output: Output.object({ schema: agent.output }),
       ...(options.signal ? { abortSignal: options.signal } : {}),
+      ...(telemetry ? { experimental_telemetry: telemetry } : {}),
       onStepFinish: async (step) => {
         const stepUsage: RunUsage = {
           inputTokens: step.usage.inputTokens ?? 0,
