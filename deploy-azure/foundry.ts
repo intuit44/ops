@@ -2,6 +2,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as azure from "@pulumi/azure-native";
 import {
   FOUNDRY_DEPLOYMENTS,
+  GPT6_LUNA_DEPLOYMENT_GATE_KEY,
   type FoundryDeployment,
 } from "../utils/foundry-models";
 
@@ -97,6 +98,23 @@ export const WORKBENCH_EGRESS_OUTPUT = "natEgressIp";
  * for a reason no code change fixes.
  */
 export const createDeploymentsConfigKey = "createDeployments";
+
+/**
+ * Whether the gated `gpt-6-luna` deployment is created.
+ *
+ * `azure-native:createGpt6Luna`, default **false**. `gpt-6-luna`'s per-model,
+ * per-version `GlobalStandard` quota in `WorkBench` is **unconfirmed**
+ * (§3.2b, §10 item 7), so the create is refused (`InsufficientQuota`) until a
+ * portal/support-plane allocation exists — and `deploy-azure.yml` applies on
+ * every push to `main`, so an ungated entry would leave `main` red for a
+ * reason no code change fixes, the same argument `createDeploymentsConfigKey`
+ * records. The gate is turned on in a reviewed commit, alongside
+ * `AZURE_CREATE_GPT6_LUNA: "1"`, once the allocation exists; the gateway's
+ * `config.json` and `vk-mint-template.json` follow in their own PR after the
+ * deployment has been read back with
+ * `az cognitiveservices account deployment show`.
+ */
+export const createGpt6LunaConfigKey = GPT6_LUNA_DEPLOYMENT_GATE_KEY;
 
 /**
  * **Foundry Owner**, by role definition id rather than by name.
@@ -216,7 +234,7 @@ export type FoundryAccountArgs = {
   /** The one source allowed through the network ACL. See `WORKBENCH_EGRESS_OUTPUT`. */
   allowedIp?: pulumi.Input<string>;
   /**
-   * Whether to create the model deployments.
+   * Whether to create the ungated model deployments.
    *
    * `false` creates the account — its ACLs and `disableLocalAuth` — and nothing
    * under it, which is what a run without quota can still do. `deploy-azure.yml`
@@ -224,6 +242,15 @@ export type FoundryAccountArgs = {
    * moved, so the deployed state is the full one.
    */
   createDeployments: boolean;
+  /**
+   * Whether to create the gated `gpt-6-luna` deployment as well.
+   *
+   * Defaults to **false** in `index.ts` for the reason
+   * `createGpt6LunaConfigKey` records: its quota is unconfirmed, so an ungated
+   * entry would redden `main` on the merge that adds it. Has no effect when
+   * `createDeployments` is false.
+   */
+  createGpt6Luna: boolean;
   tags?: Record<string, string>;
 };
 
@@ -241,6 +268,7 @@ export const createFoundry = ({
   accountName,
   allowedIp,
   createDeployments,
+  createGpt6Luna,
   tags,
 }: FoundryAccountArgs) => {
   if (allowedIp === undefined) {
@@ -343,8 +371,17 @@ export const createFoundry = ({
   // (`ContainsReservedWord`), so the Microsoft-Decision-1.1 model is deployed
   // as `decision-1-1`. `gpt-6-luna` carries no reserved word and deploys under
   // its own name.
+  //
+  // A gated entry (`entry.gate` set) is created only when its own flag is on:
+  // `gpt-6-luna`'s quota is unconfirmed, so merging the entry with the flag off
+  // leaves `main` green and the deployment absent, which is what the gateway
+  // config then mirrors.
   const deployments = createDeployments
-    ? FOUNDRY_DEPLOYMENTS.map(
+    ? FOUNDRY_DEPLOYMENTS.filter(
+        (entry) =>
+          entry.gate === undefined ||
+          (entry.gate === createGpt6LunaConfigKey && createGpt6Luna),
+      ).map(
         (entry: FoundryDeployment) =>
           new azure.cognitiveservices.Deployment(entry.deployment, {
             accountName: account.name,

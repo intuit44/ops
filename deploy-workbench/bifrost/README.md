@@ -43,11 +43,10 @@ files that belong in review:
   this deployment asserts for a model Bifrost's pricing datasheet does not
   describe yet, one entry per `(provider, model, mode)`
   ([`docs/bifrost-reconciler.md`](../../docs/bifrost-reconciler.md), "Committed
-  model metadata"). One entry as of 2026-12-16: the Fireworks 1214 model, which
-  the datasheet has no row for. (`azure/gpt-6-luna` carries a `chat` datasheet
-  row and a `decisions` call retries that row, so no override is needed for the
-  2026-12-16 decisions deployment.) Published as its own SSM `String`,
-  `/bifrost/model-metadata-overrides`, by `model-metadata-parameters.ts`.
+  model metadata"). Empty, which is the correct state: every model the set serves
+  is described upstream until something says otherwise. Published as its own SSM
+  `String`, `/bifrost/model-metadata-overrides`, by
+  `model-metadata-parameters.ts`.
 - `model-metadata.ts` — the document's validation and the reconcile
   loop, with no AWS SDK and no `fetch` in it. It applies each entry with
   `PUT /api/models/datasheet/overrides`, deletes it once upstream carries the
@@ -229,7 +228,7 @@ role. `config.test.ts` fails on a reference to a name neither provides, and
 `deploy-workbench/ecs.test.ts` fails on a name the task definition does not
 inject.
 
-**The Azure provider, and the decision deployments.** `providers.azure`
+**The Azure provider, and the Decision deployment.** `providers.azure`
 (step 5 of [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md))
 carries one key: the endpoint as a literal (it is a `SecretVar` that accepts
 one, and it is a public hostname, so it belongs in the reviewed file rather than
@@ -239,14 +238,10 @@ which since 2026-12-15 is the specialised **`Microsoft-Decision-1.1`** model
 (version `1`, format `Microsoft`, served on `/v1/decisions` via Azure's
 `/providers/microsoft/v1/systemone`), deployed as **`decision-1-1`** because
 Azure rejects `Microsoft` as a reserved word in a deployment resource name,
-not `gpt-6.2-sol`, and since 2026-12-16 the specialised **`gpt-6-luna`** model
-(version `2026-09-22`, format `OpenAI`, Microsoft's only Decisions API model,
-served on `/v1/decisions` via Azure's `/openai/v1/decisions`), deployed as
-**`gpt-6-luna`**. Like the Fireworks key, `models` lists the catalogue names
-(`Microsoft-Decision-1.1`, `gpt-6-luna`) and the key's aliases map them to the
-deployment wire ids (`decision-1-1`, and `gpt-6-luna` for itself), so
-`/v1/models` keeps the model's datasheet row while requests reach the valid
-Azure deployment. The credential is the sentinel
+not `gpt-6.2-sol`. Like the Fireworks key, `models` lists the catalogue name
+`Microsoft-Decision-1.1` and the key's alias maps it to the deployment wire id
+`decision-1-1` (`model_id`), so `/v1/models` keeps the model's datasheet row
+while requests reach the valid Azure deployment. The credential is the sentinel
 `PLACEHOLDER-not-a-credential` in `bifrost/gateway` until the plan's step 6
 writes the real service principal.
 
@@ -255,8 +250,6 @@ writes the real service principal.
 did. On 2026-12-15 the engineer made it managed: `vk-mint-template.json` now
 carries an `azure` entry (`allowed_models: ["Microsoft-Decision-1.1"]`,
 `key_ids: ["*"]`, `budgets: [{ "max_limit": 100, "reset_duration": "1M" }]`),
-extended on 2026-12-16 to
-`allowed_models: ["Microsoft-Decision-1.1", "gpt-6-luna"]` (budget unchanged),
 and `UNMANAGED_PROVIDERS` is empty. The template parity test, the override
 validator and `composeGovernanceDesiredState` still enforce
 `UNMANAGED_PROVIDERS`, so a future unmanaged provider is added there as before.
@@ -423,7 +416,7 @@ the account's `aws/ssm` key — either a wildcard key resource or a deploy-time
 **Advanced** tier, which holds 8 KiB, since step 1 of
 [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md) moved
 it there: the standard tier's 4 KiB did not hold the Azure provider block that
-plan adds. The file is **4,932 bytes**, so there are **3,260 bytes** left rather
+plan adds. The file is **4,794 bytes**, so there are **3,398 bytes** left rather
 than the 407 the standard tier gave — and rather than the room one earlier
 version of this paragraph claimed. The 4 KiB room was recovered rather than
 always there: the file sat at 4,085 bytes, 11 under that ceiling, until the

@@ -244,9 +244,8 @@ const record = (value: unknown): Record<string, unknown> =>
  * That list is **empty as of 2026-12-15**: `azure` was in it (step 5 of
  * `docs/foundry-backup-provider.md` kept every managed key away from it) and was
  * removed when the engineer made `azure` a managed provider with a $100/month
- * cap in the key template. Its models (`Microsoft-Decision-1.1`, aliased to the
- * `decision-1-1` deployment, since the same day; `gpt-6-luna` added
- * 2026-12-16; previously `gpt-6.2-sol`) are
+ * cap in the key template. Its model (`Microsoft-Decision-1.1`, aliased to the
+ * `decision-1-1` deployment, since the same day; previously `gpt-6.2-sol`) is
  * therefore checked like any other provider's,
  * and any future unmanaged provider is excluded by being named in that list —
  * the check reads the list, not the name `azure`. The alarm-cost argument was
@@ -268,19 +267,6 @@ const record = (value: unknown): Record<string, unknown> =>
  * set and that a missing row would be reported is what catches a later removal.
  * The row was **not** checked against a live `/v1/decisions` call through the
  * gateway — that smoke call is still unrun (see `docs/runbooks.md`).
- *
- * **The gpt-6-luna row was measured on 2026-12-16.** The datasheet carries
- * `azure/gpt-6-luna` and `azure/gpt-6-luna-2026-09-22` only as **chat** rows
- * (`max_input_tokens` 922,000, `max_output_tokens` 128,000, input 1e-7 = $0.10
- * per 1M and above-272k input 2e-7 = $0.20 per 1M, output 5e-7 = $0.50 per 1M,
- * `supports_decisions: true`); there is no `decisions`-mode row for it. The
- * decision lookup retries the chat row (`chatResponsesFallbackMode`), so it is
- * already non-bare and priced from that row (Azure's westus3 retail prices
- * agree: short-context input $0.10 per 1M, long-context input $0.20 per 1M;
- * the Decisions API example reports output_tokens 0). No metadata override is
- * needed — a `decisions`-mode custom row would outrank the chat fallback and
- * lose the >272k tier. `pricing-refresh-core.test.ts` pins the azure served set
- * as both models.
  *
  * `pricing-refresh-core.test.ts` pins both the empty list and that azure is
  * covered.

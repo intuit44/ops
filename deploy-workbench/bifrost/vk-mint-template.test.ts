@@ -221,25 +221,20 @@ describe("bifrost virtual-key template", () => {
             `${model} is not a US-only Fireworks router id, or an alias of one; use accounts/fireworks/routers/<model>-us`,
           );
         } else if (entry.provider === "azure") {
-          // The Azure provider serves two specialised decisions models, both
-          // listed under their catalogue names so /v1/models stays enriched:
-          // `Microsoft-Decision-1.1`, whose alias sends the valid `decision-1-1`
-          // deployment wire id to Azure, and `gpt-6-luna`, whose catalogue name,
-          // wire id and deployment name are the same string. The exact-match
-          // test below pins the list to config.json.
-          const expectedDeployment: Record<string, string> = {
-            "Microsoft-Decision-1.1": "decision-1-1",
-            "gpt-6-luna": "gpt-6-luna",
-          };
-          assert.ok(
-            model in expectedDeployment,
-            `azure allows ${model}; the models on the Foundry account are Microsoft-Decision-1.1 (deployed as decision-1-1) and gpt-6-luna`,
+          // The Azure provider serves the Microsoft-Decision-1.1 model, which
+          // is listed under its catalogue name so /v1/models stays enriched;
+          // the key's alias sends the valid `decision-1-1` deployment wire id
+          // to Azure. The exact-match test below pins the list to config.json.
+          assert.equal(
+            model,
+            "Microsoft-Decision-1.1",
+            `azure allows ${model}; the model on the Foundry account is Microsoft-Decision-1.1 (deployed as decision-1-1)`,
           );
           const azureKey = loadConfig().providers?.azure?.keys?.[0];
           assert.equal(
             azureKey?.aliases?.[model]?.model_id,
-            expectedDeployment[model],
-            `azure alias ${model} must send the ${expectedDeployment[model]} deployment name to Azure`,
+            "decision-1-1",
+            `azure alias ${model} must send the decision-1-1 deployment name to Azure`,
           );
         }
       }

@@ -196,7 +196,7 @@ second template and a mapping from group membership to template, and the
 engineer's decision is that the fleet is not big enough to need one yet.
 
 The template is the committed `deploy-workbench/bifrost/vk-mint-template.json`
-(1,037 bytes on disk, 778 as published) and it is already the source of truth for
+(1,023 bytes on disk, 765 as published) and it is already the source of truth for
 a minted key's shape, stored as `/bifrost/vk-mint-template` by
 `deploy-workbench/bifrost-vk-mint.ts:383-392` and read by the mint through
 `ssm:GetParameter` (`deploy-workbench/bifrost/vk-mint-handler.ts:394-399`).
@@ -234,7 +234,7 @@ limit of 4 KB and no charge; advanced parameters hold 8 KB and incur a charge).
 `deploy-workbench/bifrost/config.json` is already 3,689 bytes on its own, which
 leaves 407 bytes under that ceiling, and `ecs.ts:590-593` records that going past
 4 KiB means `tier: "Advanced"`. So the two governance documents cannot share a
-ceiling with anything else. Split, the 1,037-byte template has room to grow and the
+ceiling with anything else. Split, the 1,023-byte template has room to grow and the
 overrides document has the other ~3 KiB:
 
 - a budget-only override is about 105 bytes as written above, so roughly 25 with
@@ -640,8 +640,7 @@ reversal is deliberate and this paragraph is the record of it.
 **Per-provider budgets are reconciled too** (decision 18), and they are where
 the fleet's actual cap lives: the committed template gives the `bedrock` entry
 `$1500` on a `1M` window, the `azure` entry `$100` on a `1M` window (added
-2026-12-15 with the decision-1-1 deployment, serving the Microsoft-Decision-1.1 model; the gpt-6-luna
-decisions deployment joined on 2026-12-16, budget unchanged), and gives `fireworks`
+2026-12-15 with the decision-1-1 deployment, serving the Microsoft-Decision-1.1 model), and gives `fireworks`
 no budget at all, so Bedrock and Azure spend is capped per person per calendar
 month while DeepSeek on Fireworks stays uncapped. The key-level `budgets` field above remains available for a total that
 spans providers, and the two are independent: an entry's budget is enforced on
@@ -993,8 +992,7 @@ reconciler converges it like any other field of the desired state. The committed
 template gives `bedrock` `[{ "max_limit": 1500, "reset_duration": "1M" }]`, the
 `azure` entry `[{ "max_limit": 100, "reset_duration": "1M" }]` (added
 2026-12-15, when the engineer made Azure a managed provider serving the
-Microsoft-Decision-1.1 model as `decision-1-1`; the `gpt-6-luna` decisions
-deployment joined on 2026-12-16, budget unchanged), and gives `fireworks` nothing, which is how the
+Microsoft-Decision-1.1 model as `decision-1-1`), and gives `fireworks` nothing, which is how the
 Fireworks side — DeepSeek V4.1 Flash — stays uncapped: an entry with no budget
 has none, and the absence is the whole statement. There is no exemption to spell
 out.
@@ -1163,7 +1161,7 @@ Read from the code, not from memory.
 | Deploy workflow invoke | `.github/workflows/deploy-workbench.yml` after the apply | none | `RequestResponse`, then a poll, then a failure if not converged |
 | Digest input | `ecs.ts:645-657` | the whole file | the boot-only paths, from parsed JSON |
 | Digest allowlist | new, in `ecs.ts` or beside it | none | committed paths, covering `providers.*.keys[].value` and the four whole keys, with a two-way drift test |
-| Governance template parameter | `bifrost-vk-mint.ts:100`, `:383-392` | `/bifrost/vk-mint-template`, 704 bytes as written | unchanged name, gains the budgets/rate-limit shape (1,037 bytes today, decision 18; Azure entry added 2026-12-15, gpt-6-luna added 2026-12-16) |
+| Governance template parameter | `bifrost-vk-mint.ts:100`, `:383-392` | `/bifrost/vk-mint-template`, 704 bytes as written | unchanged name, gains the budgets/rate-limit shape (1,023 bytes today, decision 18; Azure entry added 2026-12-15) |
 | Overrides parameter | new | none | `/bifrost/governance-overrides`, one String |
 | Model metadata parameter | new (2026-12-01) | none | `/bifrost/model-metadata-overrides`, one String, published from `bifrost/model-metadata-overrides.json` |
 | Parameter tier | `ecs.ts:590-593` records the ceiling | standard | standard until 4 KiB, then `Advanced` |
@@ -1370,7 +1368,7 @@ In this repository:
 | A config change rolls the task, and why that seam was added | commit `75d30ae`; `deploy-workbench/ecs.test.ts`, the `BIFROST_CONFIG_VERSION` assertions |
 | The parameter is a `String`, standard tier, 4 KiB | `deploy-workbench/ecs.ts:590-593`; `:1074-1085` |
 | `config.json` is 3,689 bytes, 407 bytes under the 4 KiB standard tier, and its `governance` block holds only `auth_config` | `deploy-workbench/bifrost/config.json` (`wc -c`) |
-| The template is 704 bytes (1,037 today, since decision 18, the 2026-12-15 azure entry and the 2026-12-16 gpt-6-luna entry) and stored as `/bifrost/vk-mint-template` | `deploy-workbench/bifrost/vk-mint-template.json`; `deploy-workbench/bifrost-vk-mint.ts:100`, `:383-392` |
+| The template is 704 bytes (1,023 today, since decision 18 and the 2026-12-15 azure entry) and stored as `/bifrost/vk-mint-template` | `deploy-workbench/bifrost/vk-mint-template.json`; `deploy-workbench/bifrost-vk-mint.ts:100`, `:383-392` |
 | The mint reads the template with `ssm:GetParameter` | `deploy-workbench/bifrost/vk-mint-handler.ts:394-399`; the grant at `bifrost-vk-mint.ts:236-239` |
 | The janitor's interval, timeout, concurrency and its schedule | `deploy-workbench/bifrost-vk-janitor.ts:99`, `:107`, `:120`, `:389-421` |
 | The janitor's VPC attachment, Cloud Map name and setup-token read | `bifrost-vk-janitor.ts:232-320`, `:180-189`; `deploy-workbench/discovery.ts:56-66`; `network.ts:89` |

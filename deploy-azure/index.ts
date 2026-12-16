@@ -53,6 +53,7 @@ const tenantId = config.get("tenantId");
 
 import {
   createDeploymentsConfigKey,
+  createGpt6LunaConfigKey,
   createFoundry,
   WORKBENCH_EGRESS_OUTPUT,
   WORKBENCH_STACK,
@@ -135,6 +136,10 @@ const foundry = createFoundry({
   // automatically, so the default has to be the one that cannot turn `main` red
   // when a fact outside the repository changes.
   createDeployments: config.getBoolean(createDeploymentsConfigKey) ?? false,
+  // Gated separately, and off by default, for the same reason: `gpt-6-luna`'s
+  // per-model quota is unconfirmed, so merging its entry must not attempt the
+  // create. See `createGpt6LunaConfigKey`.
+  createGpt6Luna: config.getBoolean(createGpt6LunaConfigKey) ?? false,
   tags: {
     Project: "foundry-backup",
     ManagedBy: "pulumi",
@@ -317,7 +322,18 @@ export const foundryDeployments = foundry.deployments.map(
 );
 
 /** How many were asked for, so a partial apply is visible in the outputs. */
-export const foundryDeploymentCount = FOUNDRY_DEPLOYMENTS.length;
+export const foundryDeploymentCount = foundry.deployments.length;
+
+/**
+ * The gated deployments configured but not created because their gate is off.
+ *
+ * Exported so `pulumi stack output` shows the gap between what the module lists
+ * and what exists (`gpt-6-luna` while its quota is unconfirmed), rather than
+ * leaving it to be inferred from the preview.
+ */
+export const foundryGatedDeployments = FOUNDRY_DEPLOYMENTS.filter(
+  ({ gate }) => gate !== undefined,
+).map(({ deployment }) => deployment);
 
 /**
  * The role-assignment alert and its action group, as Pulumi resource ids.

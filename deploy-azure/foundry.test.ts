@@ -6,11 +6,17 @@ import {
   FOUNDRY_DEPLOYMENTS,
   FOUNDRY_GAPS,
   FOUNDRY_PENDING,
+  GPT6_LUNA_DEPLOYMENT_GATE_KEY,
   foundryDeploymentNames,
+  foundryGatedDeploymentNames,
   foundryServedClasses,
   bedrockServedClasses,
 } from "../utils/foundry-models";
-import { DEPLOYMENT_CAPACITY_TPM_THOUSANDS, foundryOwnerRoleId } from "./foundry";
+import {
+  DEPLOYMENT_CAPACITY_TPM_THOUSANDS,
+  createGpt6LunaConfigKey,
+  foundryOwnerRoleId,
+} from "./foundry";
 
 /**
  * Step 4 of `docs/foundry-backup-provider.md`: the Foundry account and its
@@ -112,22 +118,28 @@ describe("the three Foundry lists partition the served classes", () => {
     assert.deepEqual(extra, [], `listed but not served: ${extra.join(", ")}`);
   });
 
-  // Two deployments, both specialised decision models rather than chat
-  // classes: Microsoft-Decision-1.1 since 2026-12-15, under the valid Azure
-  // resource name `decision-1-1` because Azure rejects "Microsoft" as a
-  // reserved word in a deployment name; and GPT-6 Luna (`gpt-6-luna`, version
-  // `2026-09-22`, format `OpenAI`), the only model Microsoft's Decisions API
-  // supports, added 2026-12-16. An entry here before its own reviewed PR is a
-  // deployment nobody reviewed the cost or the quota for.
-  it("ships the two specialised decision deployments", () => {
-    assert.deepEqual(foundryDeploymentNames(), ["decision-1-1", "gpt-6-luna"]);
+  // Two entries, both specialised decision models rather than chat classes:
+  // Microsoft-Decision-1.1 since 2026-12-15, under the valid Azure resource
+  // name `decision-1-1` because Azure rejects "Microsoft" as a reserved word in
+  // a deployment name; and GPT-6 Luna (`gpt-6-luna`, version `2026-09-22`,
+  // format `OpenAI`), the only model Microsoft's Decisions API supports, added
+  // 2026-12-16. `gpt-6-luna` is **gated** (`gate: createGpt6Luna`, default
+  // off) because its per-model quota in WorkBench is unconfirmed: the ungated
+  // list `foundryDeploymentNames()` stays at the one deployment that exists
+  // until the gate is turned on, which is what the gateway's `config.json`
+  // mirrors.
+  it("ships the ungated Decision-1.1 deployment and the gated GPT-6 Luna entry", () => {
+    assert.deepEqual(foundryDeploymentNames(), ["decision-1-1"]);
+    assert.deepEqual(foundryGatedDeploymentNames(), ["gpt-6-luna"]);
     const [decision, luna] = FOUNDRY_DEPLOYMENTS;
     assert.equal(decision?.model, "Microsoft-Decision-1.1");
     assert.equal(decision?.version, "1");
     assert.equal(decision?.format, "Microsoft");
+    assert.equal(decision?.gate, undefined);
     assert.equal(luna?.model, "gpt-6-luna");
     assert.equal(luna?.version, "2026-09-22");
     assert.equal(luna?.format, "OpenAI");
+    assert.equal(luna?.gate, GPT6_LUNA_DEPLOYMENT_GATE_KEY);
   });
 
   // `covers: null` is for a specialised model reachable only by its own request
@@ -449,10 +461,34 @@ describe("the deployment is the plan's decision of record", () => {
     assert.match(FOUNDRY_CODE, /const deployments = createDeployments\s*\?/);
   });
 
+  // The per-deployment gate, and why it exists: `gpt-6-luna`'s per-model
+  // quota is unconfirmed (§3.2b, §10 item 7), so the apply is refused without
+  // it. `createGpt6Luna` defaults to false in the program, and the entry is
+  // filtered out unless the flag is on — merging the entry must not attempt a
+  // create that would leave `main` red.
+  it("gates the gpt-6-luna deployment behind createGpt6Luna, off by default", () => {
+    assert.equal(createGpt6LunaConfigKey, GPT6_LUNA_DEPLOYMENT_GATE_KEY);
+    assert.match(INDEX_CODE, /config\.getBoolean\(createGpt6LunaConfigKey\) \?\? false/);
+    assert.match(FOUNDRY_CODE, /entry\.gate === undefined \|\|/);
+    assert.match(FOUNDRY_CODE, /createGpt6Luna/);
+    assert.match(DEPLOY_SH_CODE, /if \[ "\$AZURE_CREATE_GPT6_LUNA" = "1" \]; then/);
+    assert.match(DEPLOY_SH_CODE, /pulumi config set azure-native:createGpt6Luna true/);
+    // The gate is off in the committed workflow: it is turned on in a
+    // reviewed commit once the quota allocation exists and the deployment has
+    // been read back. (Another PR sets AZURE_CREATE_GPT6_LUNA: "1".)
+    assert.equal(
+      /AZURE_CREATE_GPT6_LUNA: "1"/.test(WORKFLOW_CODE),
+      false,
+      "AZURE_CREATE_GPT6_LUNA must stay off until gpt-6-luna quota is confirmed",
+    );
+  });
+
   // §9's gate is checkable rather than prose: the flag exists, it defaults off,
   // and the list the flag gates is the module's rather than a second copy.
   it("leaves FOUNDRY_DEPLOYMENTS intact regardless of the flag", () => {
-    assert.equal(foundryDeploymentNames().length, 2);
+    assert.equal(FOUNDRY_DEPLOYMENTS.length, 2);
+    assert.equal(foundryDeploymentNames().length, 1);
+    assert.equal(foundryGatedDeploymentNames().length, 1);
   });
 
   // The workflow is what turns the flag on in the deployed state, and it is the
@@ -466,8 +502,8 @@ describe("the deployment is the plan's decision of record", () => {
 
   // The deployment is created by this program when the flag is on, not by hand
   // and not by a portal flow. That is the answer to "do I need to create it".
-  it("creates one deployment per entry, from the module", () => {
-    assert.match(FOUNDRY_CODE, /FOUNDRY_DEPLOYMENTS\.map\(/);
+  it("creates one deployment per eligible entry, from the module", () => {
+    assert.match(FOUNDRY_CODE, /FOUNDRY_DEPLOYMENTS\.filter\(/);
     assert.match(FOUNDRY_CODE, /new azure\.cognitiveservices\.Deployment\(/);
     assert.match(FOUNDRY_CODE, /deploymentName:\s*entry\.deployment/);
   });
