@@ -465,7 +465,12 @@ describe("githubActionsPreviewDeploy", () => {
       Null: { "aws:ResourceTag/Environment": "true" },
     });
     for (const s of statements) {
-      if (s.Sid === "ListPreviewGateways" || s.Sid === "PassPreviewWebAnswerRole") continue;
+      if (
+        s.Sid === "ListPreviewGateways" ||
+        s.Sid === "PassPreviewWebAnswerRole" ||
+        s.Sid === "PreviewWebAnswerWorkloadIdentity" ||
+        s.Sid === "ReadPreviewWebAnswerWorkloadIdentity"
+      ) continue;
       if (s.Sid === "CreatePreviewWebAnswerGateway") {
         assert.deepEqual(asList(s.Resource), [
           "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
@@ -480,6 +485,15 @@ describe("githubActionsPreviewDeploy", () => {
     assert.deepEqual(asList(webAnswerStatement("DeletePreviewWebAnswerGateway").Action), [
       "bedrock-agentcore:DeleteGateway",
     ]);
+    const identity = webAnswerStatement("PreviewWebAnswerWorkloadIdentity");
+    assert.deepEqual(asList(identity.Action), [
+      "bedrock-agentcore:CreateWorkloadIdentity",
+      "bedrock-agentcore:DeleteWorkloadIdentity",
+    ]);
+    assert.deepEqual(asList(identity.Resource), [
+      "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*",
+    ]);
+    assert.equal(identity.Condition, undefined);
     assert.ok(JSON.stringify(githubActionsPreviewWebAnswer).length < 6144);
   });
 
