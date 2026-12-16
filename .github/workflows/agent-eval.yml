@@ -47,9 +47,17 @@ jobs:
       # A Fireworks model so no Bedrock credentials are needed. The registry sends
       # what follows `fireworks:` to Fireworks as the wire model id, which is the
       # US-only router the swarm also uses.
+      # The judge model is named separately from the agent's: `judgeThat` defaults
+      # to a Bedrock model, and this job has a Fireworks key and no AWS
+      # credentials, so a judged check would fail here before grading anything.
+      # In CI the judge is the same Fireworks model the agent runs on, which is
+      # not ideal (a judge that is the agent grades its own output) but is the
+      # model this job can reach; locally and in a deployed environment it is
+      # still the Bedrock Sonnet default.
       - name: Run agent evals
         env:
           AGENT_MODEL: fireworks:accounts/fireworks/routers/deepseek-v4p1-flash-1214-us
+          AGENT_JUDGE_MODEL: fireworks:accounts/fireworks/routers/deepseek-v4p1-flash-1214-us
           FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
