@@ -13,12 +13,14 @@
 > swapped the deployment. Every Lambda-managed key now carries an `azure` entry
 > (with a $100/month per-provider cap) in `vk-mint-template.json` —
 > `UNMANAGED_PROVIDERS` is empty — and the `gpt-6.2-sol` deployment was
-> deprovisioned in favour of the specialised `Microsoft-Decision-1.1` (version
-> `1`, format `Microsoft`), served on `/v1/decisions` rather than chat. §5.5's
-> `covers: null` illustration is now the deployed entry, and `openai.gpt-6.2-sol`
-> is back in `FOUNDRY_PENDING`. Decision 1 below, §2, §5.2's headline, §11's
-> budgeting paragraph and step 5's "unreachable" premise record the amendment;
-> the step list and its acceptance criteria are not rewritten.
+> deprovisioned in favour of the specialised `Microsoft-Decision-1.1` model
+> (version `1`, format `Microsoft`), deployed as `decision-1-1` because Azure
+> rejects `Microsoft` as a reserved word in a resource name, served on
+> `/v1/decisions` rather than chat. §5.5's `covers: null` illustration is now the
+> deployed entry, and `openai.gpt-6.2-sol` is back in `FOUNDRY_PENDING`. Decision
+> 1 below, §2, §5.2's headline, §11's budgeting paragraph and step 5's
+> "unreachable" premise record the amendment; the step list and its acceptance
+> criteria are not rewritten.
 
 > Written 2026-11-30, revised 2026-12-02 (three further review points: the
 > subscription boundary, the project name, and budgeting), and again 2026-12-04
@@ -1173,7 +1175,7 @@ version column is the catalogue's, not an inference.
 | deepseek-v4p1-flash | `DeepSeek-V4.1-Flash` | **unverified** | Listed on the sold-by-Azure page as **Preview**, and *absent* from the region-availability tables, which carry V3.2 / V4-Flash / V4-Flash-0731 / V4-Pro instead. Preview status is itself a narrowing: no SLA, and a retirement date we do not control. **Portal** to confirm it can be deployed at all, in which region, and on which SKU |
 | amazon.ergo-1.0 | — | **gap** | A first-party Amazon model; the Foundry catalogue sells no Amazon models. Added 2026-12-04: Ergo replaced GLM 5.3 on the Bedrock allowlist on 2026-12-01, and the first review of step 4 found the list still naming the retired class |
 | glm-5.3 | — | **gap** | Retired on the Bedrock side, so no longer a served class at all. There is no Z.ai/GLM collection on the sold-by-Azure catalogue either; that remains §6's decision for a partner model nobody serves |
-| Microsoft-Decision-1.1 | `Microsoft-Decision-1.1` (version `1`) | **specialised** | Not one of the nine chat classes: a decision model on the System One shape, served on `/v1/decisions` → Azure `/providers/microsoft/v1/systemone`. GA, sold by Azure, 32K input, text and image, billed per input token. **Deployed 2026-12-15** in place of `gpt-6.2-sol`; `covers: null` in `FOUNDRY_DEPLOYMENTS` (§5.5) |
+| Microsoft-Decision-1.1 | `Microsoft-Decision-1.1` (version `1`) | **specialised** | Not one of the nine chat classes: a decision model on the System One shape, served on `/v1/decisions` → Azure `/providers/microsoft/v1/systemone`. GA, sold by Azure, 32K input, text and image, billed per input token. **Deployed 2026-12-15** as `decision-1-1` (Azure rejects `Microsoft` as a reserved word in a deployment name) in place of `gpt-6.2-sol`; `covers: null` in `FOUNDRY_DEPLOYMENTS` (§5.5) |
 
 **Amended 2026-12-15: the deployment changed.** The headline below described the
 original one-model fallback; the deployed model is now the specialised
@@ -1395,9 +1397,11 @@ request type of its own. So adding one is: one `FOUNDRY_DEPLOYMENTS` entry with
 which no harness here does today, so the entry is dead config until one exists.
 That is the whole mechanism, and it is the reason the list is built for
 `covers: null` from the start rather than retrofitted. **On 2026-12-15 this
-became the deployed entry:** `Microsoft-Decision-1.1` replaced `gpt-6.2-sol` as
-the one deployment, with `covers: null`, `verdict: "specialised"` and `format:
-"Microsoft"` (Azure rejects a Decision deployment declared as `OpenAI`). The
+became the deployed entry:** the `Microsoft-Decision-1.1` model replaced
+`gpt-6.2-sol` as the one deployment, under the Azure resource name `decision-1-1`
+(Azure rejects `Microsoft` as a reserved word), with `covers: null`, `verdict:
+"specialised"` and `format: "Microsoft"` (Azure rejects a Decision deployment
+statically declared as `OpenAI`). The
 client-side caveat is now live rather than hypothetical: a request to the
 deployment must use the decisions API (`/v1/decisions`), not chat completions.
 
@@ -3811,6 +3815,8 @@ of it.
 
 **The Decision-1.1 price row was measured on 2026-12-15:** the public datasheet
 (`https://getbifrost.ai/datasheet`) carries `azure/Microsoft-Decision-1.1`
+(the model behind the `decision-1-1` deployment, reached through the key's
+alias `model_name`)
 (`max_input_tokens` 32,768, `input_cost_per_token` 4.2e-8 = $0.042 per 1M input
 tokens, `output_cost_per_token` 0, `mode: decisions`), plus `azure/us`,
 `azure/eu` and `azure/apac` rows for the zone uplifts. That is the row the

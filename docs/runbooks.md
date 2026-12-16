@@ -420,10 +420,14 @@ may name it. Four operations live here, in the order somebody would need them:
 `vk-mint-template.json` now carries an `azure` entry
 (`allowed_models: ["Microsoft-Decision-1.1"]`, `key_ids: ["*"]`,
 `budgets: [{ "max_limit": 100, "reset_duration": "1M" }]`) for every
-Lambda-managed key, and `UNMANAGED_PROVIDERS` is empty. The old hand-minted-key
-procedure below is kept for an on-call key outside the janitor (the description
-below says why), and its model name is now `Microsoft-Decision-1.1`; the
-sentinel swap, rotation and EIP re-pin steps are unchanged.
+Lambda-managed key, and `UNMANAGED_PROVIDERS` is empty. `Microsoft-Decision-1.1`
+is the model name clients name; the Azure deployment serving it is
+`decision-1-1` (Azure rejects `Microsoft` as a reserved word in a resource
+name), and the gateway key aliases the model name to that deployment wire id.
+The old hand-minted-key procedure below is kept for an on-call key outside the
+janitor (the description below says why), and its model name is still
+`Microsoft-Decision-1.1`; the sentinel swap, rotation and EIP re-pin steps are
+unchanged.
 
 1. [Swap the sentinel for a real credential](#1-swap-the-sentinel-for-a-real-credential)
 2. [Rotate the client secret](#2-rotate-the-client-secret)
@@ -753,9 +757,9 @@ GW=https://bifrost.workbench.goodparty.org
 ```
 
 2. Create the key, with an Azure provider config that names **exactly** the
-   deployments `utils/foundry-models.ts` lists — one today, `Microsoft-Decision-1.1`
-   (until 2026-12-15 it was `gpt-6.2-sol`). An empty `allowed_models` is
-   deny-by-default, so it must name one:
+   model `utils/foundry-models.ts` serves — one today, `Microsoft-Decision-1.1`,
+   which is deployed as `decision-1-1` (until 2026-12-15 it was `gpt-6.2-sol`).
+   An empty `allowed_models` is deny-by-default, so it must name one:
 
 ```sh
 curl -sS -X POST "$GW/api/governance/virtual-keys" \
@@ -783,9 +787,9 @@ and the bare name (`ParseModelString` in `core/schemas/utils.go`, called from
 name. The one branch in `IsModelAllowedForProvider` that would accept a
 provider-prefixed allowlist entry requires the provider's own model list to
 carry the prefixed form, which Azure's does not — `config.json` gives it
-`["Microsoft-Decision-1.1"]`. That is read from the pinned tag rather than
-exercised. **Verified 2026-12-10, before the 2026-12-15 swap:** the key that
-worked was scoped to `gpt-6.2-sol` while the request named `azure/gpt-6.2-sol`.
+`["Microsoft-Decision-1.1"]`. That is read from the pinned tag rather than exercised.
+**Verified 2026-12-10, before the 2026-12-15 swap:** the key that worked was
+scoped to `gpt-6.2-sol` while the request named `azure/gpt-6.2-sol`.
 A prefixed entry was not tried, and this page does not say to use one.
 
 **The description must not start with the Lambda marker.** A key that does is
@@ -798,12 +802,13 @@ of what this key is for.
 4. **Smoke-test before anything is pointed at it.** A fallback whose credential
    was never exercised is a fallback nobody knows is broken.
 
-**Amended 2026-12-15 — the deployment is `Microsoft-Decision-1.1` now, which
-answers `/v1/decisions`, not `/v1/chat/completions`.** Its `config.json` models
-entry is `["Microsoft-Decision-1.1"]`, its `access` is the System One decisions
-shape (`questions` array with `type: predicate | choice | score`), and the
-old `azure/gpt-6.2-sol` chat smoke test is kept below only as what was verified
-on 2026-12-10. The decision smoke test (verified shape from the Bifrost v2.7.0
+**Amended 2026-12-15 — the model is `Microsoft-Decision-1.1` now, deployed as
+`decision-1-1`, which answers `/v1/decisions`, not `/v1/chat/completions`.**
+Its `config.json` models entry is `["Microsoft-Decision-1.1"]` with an alias
+whose `model_id` is `decision-1-1`, its `access` is the System One decisions
+shape (`questions` array with `type: predicate | choice | score`), and the old
+`azure/gpt-6.2-sol` chat smoke test is kept below only as what was verified on
+2026-12-10. The decision smoke test (verified shape from the Bifrost v2.7.0
 OpenAPI schema and Microsoft's `use-foundry-models-microsoft-decision` page; the
 live call on this deployment has **not** been run yet):
 
@@ -822,8 +827,8 @@ curl -sS -X POST "$GW/v1/decisions" \
 ```
 
 A success is `answers[0].choice` with `probabilities` and a non-empty `usage`.
-The hostname is the same Foundry account endpoint; Azure's `azure-native`
-models entry is the bare deployment name `Microsoft-Decision-1.1`, so the
+The hostname is the same Foundry account endpoint; the gateway's model entry is
+`Microsoft-Decision-1.1` (aliased to the `decision-1-1` deployment), so the
 prefixed form `azure/Microsoft-Decision-1.1` is the one to send (the same
 prefix rule as below). The Azure deployment's `format` is `Microsoft` (not
 `OpenAI`), and a deployment declared `OpenAI` is rejected by Azure.
@@ -883,7 +888,7 @@ worth distinguishing:
 | Response | Meaning | Where to go |
 |---|---|---|
 | `provider_blocked` | The key does not carry an Azure `provider_configs` entry — governance refused it before routing looked at the model | step 2 above; re-read the create body |
-| `400` `could not auto resolve a provider for the request, please specify a provider explicitly` | Governance allowed the request and routing then found no single provider for the model name — nothing was called, and the key is fine | qualify the model in the request: `azure/gpt-6.2-sol`, as above |
+| `400` `could not auto resolve a provider for the request, please specify a provider explicitly` | Governance allowed the request and routing then found no single provider for the model name — nothing was called, and the key is fine | qualify the model in the request: `azure/Microsoft-Decision-1.1`, as above |
 | `401` from Azure | The service principal's secret is wrong or was rotated without a restart | step 2 |
 | `403` from Azure, quickly, with no auth detail | The network ACL does not allow the NAT address | step 3 |
 | `404` deployment not found | The key names a deployment that does not exist | `utils/foundry-models.ts` and `pulumi stack output` on `organization/azure/main` |

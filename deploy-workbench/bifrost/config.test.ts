@@ -194,15 +194,16 @@ const ENV_REFERENCE = /^env\.([A-Z][A-Z0-9_]*)$/;
  * the size the weekly review aims for.
  *
  * `azure` carries a *specialised* model rather than a chat class: on 2026-12-15
- * the GPT-6.2-Sol deployment was deprovisioned and `Microsoft-Decision-1.1`
- * took its place, reachable on Bifrost's `/v1/decisions` route and not a
- * stand-in for any served chat class. It is listed here because it is the
- * gateway's third configured provider and the class set is now what pins
- * every provider in `config.json`; the "agreed eight" below is the chat fleet
- * and this is the one non-chat entry.
+ * the GPT-6.2-Sol deployment was deprovisioned and the `Microsoft-Decision-1.1`
+ * model took its place, deployed as `decision-1-1` (Azure rejects `Microsoft`
+ * as a reserved word in a deployment name), reachable on Bifrost's
+ * `/v1/decisions` route and not a stand-in for any served chat class. It is
+ * listed here because it is the gateway's third configured provider and the
+ * class set is now what pins every provider in `config.json`; the "agreed
+ * eight" below is the chat fleet and this is the one non-chat entry.
  */
 const SERVED_MODEL_CLASSES: Record<string, string[]> = {
-  azure: ["Microsoft-Decision-1.1"],
+  azure: ["decision-1-1"],
   bedrock: [
     "global.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-opus-5-5",
@@ -784,13 +785,31 @@ describe("bifrost config.json", () => {
         "the azure key's value is the service principal's secret reference, not a literal",
       );
 
-      // The deployment names come from the module that creates them, so the
-      // gateway cannot name a deployment the Pulumi program did not build.
+      // The deployment names the gateway sends to Azure come from the module
+      // that creates them, so the gateway cannot name a deployment the Pulumi
+      // program did not build. Like the Fireworks key, the listed name is the
+      // model's catalogue name and the alias's `model_id` is the wire id
+      // (the deployment name), so /v1/models keeps the datasheet row.
+      const wireIds = key.models.map((model) => wireId(key, model));
       assert.deepEqual(
-        [...key.models].sort(),
+        [...wireIds].sort(),
         [...foundryDeploymentNames()].sort(),
-        "the azure key's models drifted from FOUNDRY_DEPLOYMENTS: a name here is a deployment that exists, and one missing is a class the fallback cannot reach",
+        "the azure key's deployments drifted from FOUNDRY_DEPLOYMENTS: a wire id here is a deployment that exists, and one missing is a class the fallback cannot reach",
       );
+      for (const model of key.models) {
+        const alias = key.aliases?.[model];
+        assert.ok(alias, `azure model ${model} has no alias, so it would be priced and listed bare`);
+        assert.equal(
+          alias.model_id,
+          "decision-1-1",
+          `azure alias ${model} must send the decision-1-1 deployment name to Azure`,
+        );
+        assert.equal(
+          alias.model_name,
+          "Microsoft-Decision-1.1",
+          `azure alias ${model} must name the canonical model the datasheet prices`,
+        );
+      }
       assert.ok(
         key.models.length > 0,
         "an empty model list is deny-by-default in v2 semantics, so the provider would serve nothing",

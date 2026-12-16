@@ -192,12 +192,17 @@ describe("the models the file serves", () => {
       served.some((entry) => entry.provider === "azure"),
       "a managed provider's models must be in the freshness check",
     );
-    assert.ok(
-      served.some(
-        (entry) =>
-          entry.provider === "azure" && entry.id === "Microsoft-Decision-1.1",
-      ),
-      "config.json's azure key serves Microsoft-Decision-1.1",
+    const azureEntry = served.find((entry) => entry.provider === "azure");
+    assert.ok(azureEntry, "config.json's azure key serves no models");
+    assert.equal(
+      azureEntry.id,
+      "Microsoft-Decision-1.1",
+      "config.json's azure key serves the Microsoft-Decision-1.1 model",
+    );
+    assert.equal(
+      azureEntry.source,
+      "Microsoft-Decision-1.1",
+      "the azure key's alias model_name must point at the priced datasheet row",
     );
     // Everything managed is there: the loop covers every provider in config.json.
     assert.ok(served.some((entry) => entry.provider === "bedrock"));

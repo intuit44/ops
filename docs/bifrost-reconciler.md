@@ -640,7 +640,7 @@ reversal is deliberate and this paragraph is the record of it.
 **Per-provider budgets are reconciled too** (decision 18), and they are where
 the fleet's actual cap lives: the committed template gives the `bedrock` entry
 `$1500` on a `1M` window, the `azure` entry `$100` on a `1M` window (added
-2026-12-15 with the Microsoft-Decision-1.1 deployment), and gives `fireworks`
+2026-12-15 with the decision-1-1 deployment, serving the Microsoft-Decision-1.1 model), and gives `fireworks`
 no budget at all, so Bedrock and Azure spend is capped per person per calendar
 month while DeepSeek on Fireworks stays uncapped. The key-level `budgets` field above remains available for a total that
 spans providers, and the two are independent: an entry's budget is enforced on
@@ -991,8 +991,8 @@ own `budgets`, in the same `CreateBudgetRequest` shape as the key's own, and the
 reconciler converges it like any other field of the desired state. The committed
 template gives `bedrock` `[{ "max_limit": 1500, "reset_duration": "1M" }]`, the
 `azure` entry `[{ "max_limit": 100, "reset_duration": "1M" }]` (added
-2026-12-15, when the engineer made Azure a managed provider serving
-Microsoft-Decision-1.1), and gives `fireworks` nothing, which is how the
+2026-12-15, when the engineer made Azure a managed provider serving the
+Microsoft-Decision-1.1 model as `decision-1-1`), and gives `fireworks` nothing, which is how the
 Fireworks side — DeepSeek V4.1 Flash — stays uncapped: an entry with no budget
 has none, and the absence is the whole statement. There is no exemption to spell
 out.

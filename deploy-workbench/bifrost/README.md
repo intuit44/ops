@@ -234,11 +234,16 @@ carries one key: the endpoint as a literal (it is a `SecretVar` that accepts
 one, and it is a public hostname, so it belongs in the reviewed file rather than
 the gateway secret), the three credentials as `env.` references, and
 `models` naming exactly the deployments `utils/foundry-models.ts` creates —
-which since 2026-12-15 is the specialised **`Microsoft-Decision-1.1`** (version
-`1`, format `Microsoft`, served on `/v1/decisions` via Azure's
-`/providers/microsoft/v1/systemone`), not `gpt-6.2-sol`. The credential is the
-sentinel `PLACEHOLDER-not-a-credential` in `bifrost/gateway` until the plan's
-step 6 writes the real service principal.
+which since 2026-12-15 is the specialised **`Microsoft-Decision-1.1`** model
+(version `1`, format `Microsoft`, served on `/v1/decisions` via Azure's
+`/providers/microsoft/v1/systemone`), deployed as **`decision-1-1`** because
+Azure rejects `Microsoft` as a reserved word in a deployment resource name,
+not `gpt-6.2-sol`. Like the Fireworks key, `models` lists the catalogue name
+`Microsoft-Decision-1.1` and the key's alias maps it to the deployment wire id
+`decision-1-1` (`model_id`), so `/v1/models` keeps the model's datasheet row
+while requests reach the valid Azure deployment. The credential is the sentinel
+`PLACEHOLDER-not-a-credential` in `bifrost/gateway` until the plan's step 6
+writes the real service principal.
 
 **Azure is a managed provider now.** Until 2026-12-15 no Lambda-managed key's
 `provider_configs` named `azure` and the override validator refused one that
@@ -411,7 +416,7 @@ the account's `aws/ssm` key — either a wildcard key resource or a deploy-time
 **Advanced** tier, which holds 8 KiB, since step 1 of
 [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md) moved
 it there: the standard tier's 4 KiB did not hold the Azure provider block that
-plan adds. The file is **4,609 bytes**, so there are **3,583 bytes** left rather
+plan adds. The file is **4,794 bytes**, so there are **3,398 bytes** left rather
 than the 407 the standard tier gave — and rather than the room one earlier
 version of this paragraph claimed. The 4 KiB room was recovered rather than
 always there: the file sat at 4,085 bytes, 11 under that ceiling, until the
