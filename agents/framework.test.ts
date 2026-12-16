@@ -5,6 +5,7 @@ import { defineAgent } from './types'
 import { getAgent, listAgents, registerAgent } from './registry'
 import { runAgent } from './run'
 import { logger } from './log'
+import { gradeAttempts } from './eval'
 
 // Every test here is about a guarantee an agent file should be able to assume.
 // None calls a model: the suite runs in milliseconds and needs no credentials.
@@ -128,29 +129,96 @@ describe('the tools a run uses', () => {
 })
 
 describe('a suite check', () => {
-  it('states deterministic facts with assert and fuzzy ones with judgeThat', async () => {
-    // Two things a check needs: a fact it can state without a model, and a
-    // statement only a model can judge. The judge already holds the expected and
-    // actual answers, so a check passes only the statement.
-    const judged: string[] = []
-    const check = async (ctx: {
-      output: { verdict: string; reasoning: string }
-      expected: { verdict: string; reasoning: string }
-      judgeThat: (statement: string) => Promise<void>
-    }) => {
-      assert.equal(ctx.output.verdict, ctx.expected.verdict)
-      await ctx.judgeThat('the reasoning names the stale term')
-    }
+  // Grading is driven for real here, through `gradeAttempts` with a stubbed
+  // model, so the judge call, the promise accounting and the thrown-assert
+  // capture are exercised rather than reimplemented in the test.
+  const stubModel = (holds: boolean, reason = 'because') => {
+    let calls = 0
+    const resolveModel = (() => {
+      calls += 1
+      return {
+        specificationVersion: 'v2',
+        provider: 'test',
+        modelId: 'test',
+        doGenerate: async () => ({
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ holds, reason }),
+            },
+          ],
+          warnings: [],
+        }),
+        doStream: async () => {
+          throw new Error('not streamed')
+        },
+      } as never
+    }) as never
+    return { resolveModel, calls: () => calls }
+  }
 
-    await check({
-      output: { verdict: 'unresolved', reasoning: 'the profile still shows 2027' },
-      expected: { verdict: 'unresolved', reasoning: 'term still 2027' },
-      judgeThat: async (statement) => {
-        judged.push(statement)
+  const verdictAnswer = { verdict: 'unresolved', reasoning: 'the profile still shows 2027' }
+  const verdictExpected = { verdict: 'unresolved', reasoning: 'term still 2027' }
+
+  it('accepts an answer whose deterministic and judged parts both hold', async () => {
+    const failures = await gradeAttempts({
+      answers: [verdictAnswer],
+      expected: verdictExpected,
+      resolveModel: stubModel(true).resolveModel,
+      check: async ({ output, expected, judgeThat }) => {
+        assert.equal(output.verdict, expected.verdict)
+        await judgeThat('the reasoning names the stale term')
       },
     })
+    assert.deepEqual(failures, [])
+  })
 
-    assert.deepEqual(judged, ['the reasoning names the stale term'])
+  it('fails the attempt when the judge says the statement does not hold, and says why', async () => {
+    const failures = await gradeAttempts({
+      answers: [verdictAnswer],
+      expected: verdictExpected,
+      resolveModel: stubModel(false, 'it never mentions 2027').resolveModel,
+      check: async ({ judgeThat }) => {
+        await judgeThat('the reasoning names the stale term')
+      },
+    })
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /attempt 1 of 1/)
+    assert.match(failures[0], /it never mentions 2027/)
+  })
+
+  it('fails the attempt when the judge is started but never awaited', async () => {
+    // A check may call judgeThat and return without waiting. Dropping that
+    // verdict would pass a run whose judgment failed, which is the one thing a
+    // judge exists to prevent.
+    const failures = await gradeAttempts({
+      answers: [verdictAnswer],
+      expected: verdictExpected,
+      resolveModel: stubModel(false, 'started and never awaited').resolveModel,
+      check: ({ judgeThat }) => {
+        void judgeThat('the reasoning names the stale term')
+      },
+    })
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /started and never awaited/)
+  })
+
+  it('records a thrown assertion as that attempt failing and keeps grading the rest', async () => {
+    const failures = await gradeAttempts({
+      answers: [
+        { verdict: 'unresolved', reasoning: 'x' },
+        { verdict: 'resolved', reasoning: 'y' },
+      ],
+      expected: verdictExpected,
+      resolveModel: stubModel(true).resolveModel,
+      check: async ({ output, expected }) => {
+        assert.equal(output.verdict, expected.verdict)
+      },
+    })
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /attempt 2 of 2/)
   })
 })
 
@@ -195,16 +263,33 @@ describe('onComplete', () => {
   it('gives each phase the parsed request, so a schema default applies to both', async () => {
     // `prepare` runs after validation and `onComplete` after the answer, and they
     // must see the same value: a phase reading an unvalidated request can act on
-    // defaults the schema never applied.
+    // defaults the schema never applied. The schema has a default and the request
+    // omits that key, so parsed and raw differ — a run that skipped parsing would
+    // hand each phase a value missing it.
     const seen: { phase: string; request: unknown; instant: string }[] = []
-    const agent = fakeAgent('same-request', {
-      onComplete: (_result: unknown, ctx: { input: unknown; instant: string }) => {
-        seen.push({ phase: 'onComplete', request: ctx.input, instant: ctx.instant })
+    const agent = defineAgent({
+      id: 'same-request',
+      description: 'a test agent',
+      instructions: 'do the thing',
+      model: 'bedrock:anthropic.claude-opus-5-5',
+      input: z.object({ ticketId: z.string(), channel: z.string().default('web') }),
+      prepare: (input, ctx) => {
+        seen.push({ phase: 'prepare', request: ctx.input, instant: ctx.instant })
+        return { input: { ticketId: input.ticketId } }
+      },
+      output: z.object({ resolved: z.boolean() }),
+      tools: () => ({}) as never,
+      onComplete: ({ output }, ctx) => {
+        seen.push({
+          phase: 'onComplete',
+          request: ctx.input,
+          instant: ctx.instant,
+        })
       },
     })
 
     const instant = '2026-12-01T00:00:00.000Z'
-    await runAgent(agent, { ticketId: 'x' }, log, {
+    await runAgent(agent, { ticketId: 'x' } as never, log, {
       world: { instant, pages: {} },
       resolveModel: () =>
         ({
@@ -223,7 +308,10 @@ describe('onComplete', () => {
         }) as never,
     })
 
-    assert.deepEqual(seen, [{ phase: 'onComplete', request: { ticketId: 'x' }, instant }])
+    assert.deepEqual(seen, [
+      { phase: 'prepare', request: { ticketId: 'x', channel: 'web' }, instant },
+      { phase: 'onComplete', request: { ticketId: 'x', channel: 'web' }, instant },
+    ])
   })
 
   it('does not run when the model cannot answer', async () => {

@@ -153,6 +153,73 @@ const runOne = async <Input, Prompt, Output>(
   return result.output
 }
 
+// Grades every attempt against the case and returns one message per attempt that
+// failed. Exported so a test can drive the grading — the judge call, the
+// `judgeThat` promise accounting, the thrown-assert capture — with a stubbed
+// model, rather than testing a reimplementation of it.
+export const gradeAttempts = async <Output, Expected>(params: {
+  answers: Output[]
+  expected: Expected
+  check: (ctx: CompareContext<Output, Expected>) => void | Promise<void>
+  resolveModel: ResolveModel
+  judgeInstructions?: string
+}): Promise<string[]> => {
+  const { answers, expected, check, resolveModel, judgeInstructions } = params
+  const attempts = answers.length
+  // Every attempt is checked independently and every failure is collected,
+  // so a report says which attempts disagreed and everything wrong with
+  // them rather than stopping at the first. A fuzzy assertion asks the
+  // judge per attempt, against that attempt's own answer, so three attempts
+  // really are three independent samples.
+  const failures: string[] = []
+  for (const [index, answer] of answers.entries()) {
+    const rendered = JSON.stringify(answer)
+    const attempt = index + 1
+    const notes: string[] = []
+    // A check may start a judgment and return before awaiting it, so a
+    // failure can settle after the body has finished. Every judgment a
+    // check starts is tracked here and awaited below; an unawaited one is
+    // still graded rather than silently dropped.
+    const judgments: Promise<void>[] = []
+
+    try {
+      await check({
+        output: answer,
+        expected,
+        // The judge is asked here, not queued: a statement's verdict is
+        // needed by the check that asked for it, and batching would only
+        // make a failure harder to attribute.
+        judgeThat: (statement) => {
+          const pending = (async () => {
+            const verdict = await judgeStatement(
+              statement,
+              expected,
+              answer,
+              JUDGE_MODEL,
+              resolveModel,
+              judgeInstructions ?? DEFAULT_JUDGE_INSTRUCTIONS,
+            )
+            if (!verdict.holds) {
+              notes.push(`${statement}\n    ${verdict.reason}`)
+            }
+          })()
+          judgments.push(pending)
+          return pending
+        },
+      })
+    } catch (error) {
+      notes.push(error instanceof Error ? error.message : String(error))
+    }
+    await Promise.allSettled(judgments)
+
+    if (notes.length === 0) continue
+    failures.push(
+      `attempt ${attempt} of ${attempts}:\n  ${notes.join('\n  ')}\n  answer: ${rendered}`,
+    )
+  }
+  return failures
+}
+
 export const defineAgentEvalSuite = <Input, Prompt, Output, Expected>(
   agent: Agent<Input, Prompt, Output>,
   options: AgentEvalSuiteOptions<Input, Prompt, Output, Expected>,
@@ -187,47 +254,13 @@ export const defineAgentEvalSuite = <Input, Prompt, Output, Expected>(
           ),
         )
 
-        // Every attempt is checked independently and every failure is collected,
-        // so a report says which attempts disagreed and everything wrong with
-        // them rather than stopping at the first. A fuzzy assertion asks the
-        // judge per attempt, against that attempt's own answer, so three attempts
-        // really are three independent samples.
-        const failures: string[] = []
-        for (const [index, answer] of answers.entries()) {
-          const rendered = JSON.stringify(answer)
-          const attempt = index + 1
-          const notes: string[] = []
-
-          try {
-            await options.check({
-              output: answer,
-              expected: c.expected,
-              // The judge is asked here, not queued: a statement's verdict is
-              // needed by the check that asked for it, and batching would only
-              // make a failure harder to attribute.
-              judgeThat: async (statement) => {
-                const verdict = await judgeStatement(
-                  statement,
-                  c.expected,
-                  answer,
-                  JUDGE_MODEL,
-                  options.resolveModel ?? resolveModel,
-                  options.judgeInstructions ?? DEFAULT_JUDGE_INSTRUCTIONS,
-                )
-                if (!verdict.holds) {
-                  notes.push(`${statement}\n    ${verdict.reason}`)
-                }
-              },
-            })
-          } catch (error) {
-            notes.push(error instanceof Error ? error.message : String(error))
-          }
-
-          if (notes.length === 0) continue
-          failures.push(
-            `attempt ${attempt} of ${attempts}:\n  ${notes.join('\n  ')}\n  answer: ${rendered}`,
-          )
-        }
+        const failures = await gradeAttempts({
+          answers,
+          expected: c.expected,
+          check: options.check,
+          resolveModel: options.resolveModel ?? resolveModel,
+          ...(options.judgeInstructions ? { judgeInstructions: options.judgeInstructions } : {}),
+        })
 
         assert.deepEqual(
           failures,

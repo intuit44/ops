@@ -68,7 +68,7 @@ export type AgentDefinition<Input, Prompt, Output> = {
   model: string
   // What a run is asked about, and what the Lambda accepts. One schema, validated
   // before `prepare` runs, so a malformed invocation costs nothing.
-  input: z.ZodType<Input & Record<string, unknown>>
+  input: z.ZodType<Input>
   // Turns the input into the prompt the model reads. Ordinary code: it fetches, it
   // collapses, it formats. A failure here fails the run — a partial context
   // produces a confident wrong answer, which is worse than no answer.
