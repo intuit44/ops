@@ -316,7 +316,14 @@ export const foundryDeployments = foundry.deployments.map(
   (deployment) => deployment.name,
 );
 
-/** How many were asked for, so a partial apply is visible in the outputs. */
+/**
+ * How many deployments were asked for (configured, from the module), so a
+ * partial apply is visible in the outputs: `foundryDeployments` lists the names
+ * actually declared, and fewer than this count means an entry was not created
+ * (for example `createDeployments` off). With the quota gate removed every
+ * entry is created when the flag is on, so this equals `foundryDeployments`
+ * length in the deployed state.
+ */
 export const foundryDeploymentCount = FOUNDRY_DEPLOYMENTS.length;
 
 /**

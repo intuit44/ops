@@ -504,6 +504,15 @@ describe("the deployment is the plan's decision of record", () => {
     assert.match(FOUNDRY_CODE, /deploymentName:\s*entry\.deployment/);
     assert.match(INDEX_CODE, /createDeployments: config\.getBoolean\(createDeploymentsConfigKey\) \?\? false/);
   });
+
+  // Azure rejects concurrent write operations on one Cognitive Services account
+  // with `409 RequestConflict`, so the deployments are chained with `dependsOn`
+  // rather than registered as independent siblings: an apply that creates or
+  // updates both at once can otherwise fail and leave a deployment missing.
+  it("serialises the deployments with dependsOn", () => {
+    assert.match(FOUNDRY_CODE, /dependsOn:\s*\[previousDeployment\]/);
+    assert.match(FOUNDRY_CODE, /previousDeployment\s*=\s*deployment/);
+  });
 });
 
 describe("what this step deliberately does not create", () => {

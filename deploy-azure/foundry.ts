@@ -344,10 +344,19 @@ export const createFoundry = ({
   // (`ContainsReservedWord`), so the Microsoft-Decision-1.1 model is deployed
   // as `decision-1-1`. `gpt-6-luna` carries no reserved word and deploys under
   // its own name.
+  //
+  // The entries are chained with `dependsOn` rather than registered as
+  // independent siblings: Azure rejects concurrent write operations on the same
+  // Cognitive Services account with `409 RequestConflict`, so an apply that
+  // creates or updates more than one deployment at once can fail and leave a
+  // deployment missing. One deployment at a time costs seconds and makes the
+  // apply deterministic.
+  let previousDeployment: azure.cognitiveservices.Deployment | undefined;
   const deployments = createDeployments
-    ? FOUNDRY_DEPLOYMENTS.map(
-        (entry: FoundryDeployment) =>
-          new azure.cognitiveservices.Deployment(entry.deployment, {
+    ? FOUNDRY_DEPLOYMENTS.map((entry: FoundryDeployment) => {
+        const deployment = new azure.cognitiveservices.Deployment(
+          entry.deployment,
+          {
             accountName: account.name,
             resourceGroupName,
             deploymentName: entry.deployment,
@@ -374,8 +383,12 @@ export const createFoundry = ({
               versionUpgradeOption:
                 DeploymentModelVersionUpgradeOption.NoAutoUpgrade,
             },
-          }),
-      )
+          },
+          previousDeployment ? { dependsOn: [previousDeployment] } : undefined,
+        );
+        previousDeployment = deployment;
+        return deployment;
+      })
     : [];
 
   /**
