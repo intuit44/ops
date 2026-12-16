@@ -44,7 +44,7 @@ export default defineAgentEvalSuite(
           'Which workflow file under .github/workflows is triggered by an issue_comment event? Answer with its filename.',
       },
       world: { instant: '2026-12-14T18:00:00Z' },
-      expected: { mentions: 'delegate-eval' },
+      expected: { mentions: 'delegate-eval.yml' },
     },
   ],
 )
