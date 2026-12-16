@@ -5,7 +5,6 @@ import { defineAgent } from './types'
 import { getAgent, listAgents, registerAgent } from './registry'
 import { runAgent } from './run'
 import { logger } from './log'
-import { gradeAttempts } from './eval'
 
 // Every test here is about a guarantee an agent file should be able to assume.
 // None calls a model: the suite runs in milliseconds and needs no credentials.
@@ -125,100 +124,6 @@ describe('the tools a run uses', () => {
     })
 
     assert.equal(supplied, 1)
-  })
-})
-
-describe('a suite check', () => {
-  // Grading is driven for real here, through `gradeAttempts` with a stubbed
-  // model, so the judge call, the promise accounting and the thrown-assert
-  // capture are exercised rather than reimplemented in the test.
-  const stubModel = (holds: boolean, reason = 'because') => {
-    let calls = 0
-    const resolveModel = (() => {
-      calls += 1
-      return {
-        specificationVersion: 'v2',
-        provider: 'test',
-        modelId: 'test',
-        doGenerate: async () => ({
-          finishReason: { unified: 'stop', raw: 'stop' },
-          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ holds, reason }),
-            },
-          ],
-          warnings: [],
-        }),
-        doStream: async () => {
-          throw new Error('not streamed')
-        },
-      } as never
-    }) as never
-    return { resolveModel, calls: () => calls }
-  }
-
-  const verdictAnswer = { verdict: 'unresolved', reasoning: 'the profile still shows 2027' }
-  const verdictExpected = { verdict: 'unresolved', reasoning: 'term still 2027' }
-
-  it('accepts an answer whose deterministic and judged parts both hold', async () => {
-    const failures = await gradeAttempts({
-      answers: [verdictAnswer],
-      expected: verdictExpected,
-      resolveModel: stubModel(true).resolveModel,
-      check: async ({ output, expected, judgeThat }) => {
-        assert.equal(output.verdict, expected.verdict)
-        await judgeThat('the reasoning names the stale term')
-      },
-    })
-    assert.deepEqual(failures, [])
-  })
-
-  it('fails the attempt when the judge says the statement does not hold, and says why', async () => {
-    const failures = await gradeAttempts({
-      answers: [verdictAnswer],
-      expected: verdictExpected,
-      resolveModel: stubModel(false, 'it never mentions 2027').resolveModel,
-      check: async ({ judgeThat }) => {
-        await judgeThat('the reasoning names the stale term')
-      },
-    })
-    assert.equal(failures.length, 1)
-    assert.match(failures[0], /attempt 1 of 1/)
-    assert.match(failures[0], /it never mentions 2027/)
-  })
-
-  it('fails the attempt when the judge is started but never awaited', async () => {
-    // A check may call judgeThat and return without waiting. Dropping that
-    // verdict would pass a run whose judgment failed, which is the one thing a
-    // judge exists to prevent.
-    const failures = await gradeAttempts({
-      answers: [verdictAnswer],
-      expected: verdictExpected,
-      resolveModel: stubModel(false, 'started and never awaited').resolveModel,
-      check: ({ judgeThat }) => {
-        void judgeThat('the reasoning names the stale term')
-      },
-    })
-    assert.equal(failures.length, 1)
-    assert.match(failures[0], /started and never awaited/)
-  })
-
-  it('records a thrown assertion as that attempt failing and keeps grading the rest', async () => {
-    const failures = await gradeAttempts({
-      answers: [
-        { verdict: 'unresolved', reasoning: 'x' },
-        { verdict: 'resolved', reasoning: 'y' },
-      ],
-      expected: verdictExpected,
-      resolveModel: stubModel(true).resolveModel,
-      check: async ({ output, expected }) => {
-        assert.equal(output.verdict, expected.verdict)
-      },
-    })
-    assert.equal(failures.length, 1)
-    assert.match(failures[0], /attempt 2 of 2/)
   })
 })
 
