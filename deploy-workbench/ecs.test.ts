@@ -1974,7 +1974,7 @@ describe("bifrost ecs", () => {
     // tier gave 407 before the Ergo swap. Step 5 of the same plan added the
     // Azure provider block on 2026-12-10: 4,598 bytes, 3,594 of headroom. The
     // Decision-1.1 deployment swap on 2026-12-15: 4,609 bytes, 3,583 of headroom;
-    // the decision-1-1 rename and its alias: 4,774 bytes, 3,418 of headroom. The
+    // the decision-1-1 rename and its alias: 4,794 bytes, 3,398 of headroom. The
     // number is asserted rather than left to a comment, because the failure
     // mode of getting it wrong is a rejected `PutParameter` in an apply that
     // has already merged. The step-5 block is the cheapest form it can take —
@@ -1998,8 +1998,8 @@ describe("bifrost ecs", () => {
     // does. If this fails the comment is the stale part.
     assert.equal(
       BIFROST_CONFIG_PARAMETER_ADVANCED_TIER_BYTES - bytes,
-      3418,
-      "the 3,418-byte headroom in the ecs.ts comment block must be the measured one",
+      3398,
+      "the 3,398-byte headroom in the ecs.ts comment block must be the measured one",
     );
   });
 

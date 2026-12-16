@@ -143,7 +143,7 @@ A key reaches a provider **only** if that provider is in the key's own list, so
 whole of the access control (§2).
 
 **Amended 2026-12-15:** the template now carries an `azure` entry as well —
-`allowed_models: ["decision-1-1"]`, `key_ids: ["*"]`,
+`allowed_models: ["Microsoft-Decision-1.1"]`, `key_ids: ["*"]`,
 `budgets: [{ "max_limit": 100, "reset_duration": "1M" }]` — so every managed key
 can reach Azure up to $100 per calendar month. The enforcement trace in §2 is
 what still makes that safe: a key reaches the gateway's Azure provider only

@@ -60,9 +60,9 @@
         {
           "name": "azure-foundry",
           "value": "env.AZURE_CLIENT_SECRET",
-          "models": ["decision-1-1"],
+          "models": ["Microsoft-Decision-1.1"],
           "aliases": {
-            "decision-1-1": {
+            "Microsoft-Decision-1.1": {
               "model_id": "decision-1-1",
               "model_name": "Microsoft-Decision-1.1"
             }

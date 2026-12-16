@@ -238,16 +238,17 @@ which since 2026-12-15 is the specialised **`Microsoft-Decision-1.1`** model
 (version `1`, format `Microsoft`, served on `/v1/decisions` via Azure's
 `/providers/microsoft/v1/systemone`), deployed as **`decision-1-1`** because
 Azure rejects `Microsoft` as a reserved word in a deployment resource name,
-not `gpt-6.2-sol`. The key carries an alias from `decision-1-1` to itself with
-`model_name: "Microsoft-Decision-1.1"`, so request cost and metadata enrichment
-resolve to the model's datasheet row instead of a bare deployment name. The
-credential is the sentinel `PLACEHOLDER-not-a-credential` in `bifrost/gateway`
-until the plan's step 6 writes the real service principal.
+not `gpt-6.2-sol`. Like the Fireworks key, `models` lists the catalogue name
+`Microsoft-Decision-1.1` and the key's alias maps it to the deployment wire id
+`decision-1-1` (`model_id`), so `/v1/models` keeps the model's datasheet row
+while requests reach the valid Azure deployment. The credential is the sentinel
+`PLACEHOLDER-not-a-credential` in `bifrost/gateway` until the plan's step 6
+writes the real service principal.
 
 **Azure is a managed provider now.** Until 2026-12-15 no Lambda-managed key's
 `provider_configs` named `azure` and the override validator refused one that
 did. On 2026-12-15 the engineer made it managed: `vk-mint-template.json` now
-carries an `azure` entry (`allowed_models: ["decision-1-1"]`,
+carries an `azure` entry (`allowed_models: ["Microsoft-Decision-1.1"]`,
 `key_ids: ["*"]`, `budgets: [{ "max_limit": 100, "reset_duration": "1M" }]`),
 and `UNMANAGED_PROVIDERS` is empty. The template parity test, the override
 validator and `composeGovernanceDesiredState` still enforce
@@ -415,7 +416,7 @@ the account's `aws/ssm` key — either a wildcard key resource or a deploy-time
 **Advanced** tier, which holds 8 KiB, since step 1 of
 [`docs/foundry-backup-provider.md`](../../docs/foundry-backup-provider.md) moved
 it there: the standard tier's 4 KiB did not hold the Azure provider block that
-plan adds. The file is **4,774 bytes**, so there are **3,418 bytes** left rather
+plan adds. The file is **4,794 bytes**, so there are **3,398 bytes** left rather
 than the 407 the standard tier gave — and rather than the room one earlier
 version of this paragraph claimed. The 4 KiB room was recovered rather than
 always there: the file sat at 4,085 bytes, 11 under that ceiling, until the

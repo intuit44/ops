@@ -196,8 +196,8 @@ describe("the models the file serves", () => {
     assert.ok(azureEntry, "config.json's azure key serves no models");
     assert.equal(
       azureEntry.id,
-      "decision-1-1",
-      "config.json's azure key serves the decision-1-1 deployment",
+      "Microsoft-Decision-1.1",
+      "config.json's azure key serves the Microsoft-Decision-1.1 model",
     );
     assert.equal(
       azureEntry.source,

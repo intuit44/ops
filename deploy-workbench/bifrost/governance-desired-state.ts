@@ -127,8 +127,8 @@ export const GOVERNANCE_INHERIT = "inherit";
  * `"azure"` here, so no managed key could reach the Azure provider until a
  * separate deliberate change lifted it. The engineer made that change on
  * 2026-12-15: `azure` is now a managed provider in `vk-mint-template.json`
- * (carrying `decision-1-1`, serving the Microsoft-Decision-1.1 model, with a
- * $100/month cap), so the entry was
+ * (carrying `Microsoft-Decision-1.1`, aliased to the `decision-1-1` deployment,
+ * with a $100/month cap), so the entry was
  * removed. The mechanism and its refusals below are kept: the list is the one
  * place a provider is declared unreachable by a managed key, and re-adding a
  * name is a reviewed entry with the document that decided it.

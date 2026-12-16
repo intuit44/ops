@@ -221,14 +221,20 @@ describe("bifrost virtual-key template", () => {
             `${model} is not a US-only Fireworks router id, or an alias of one; use accounts/fireworks/routers/<model>-us`,
           );
         } else if (entry.provider === "azure") {
-          // The Azure provider serves exactly the deployments
-          // `utils/foundry-models.ts` creates; the exact-match test below pins
-          // the list. Nothing residency-related to check beyond the deployment
-          // name, which is the control-plane wire id.
+          // The Azure provider serves the Microsoft-Decision-1.1 model, which
+          // is listed under its catalogue name so /v1/models stays enriched;
+          // the key's alias sends the valid `decision-1-1` deployment wire id
+          // to Azure. The exact-match test below pins the list to config.json.
           assert.equal(
             model,
+            "Microsoft-Decision-1.1",
+            `azure allows ${model}; the model on the Foundry account is Microsoft-Decision-1.1 (deployed as decision-1-1)`,
+          );
+          const azureKey = loadConfig().providers?.azure?.keys?.[0];
+          assert.equal(
+            azureKey?.aliases?.[model]?.model_id,
             "decision-1-1",
-            `azure allows ${model}; the one deployment on the Foundry account is decision-1-1 (serving the Microsoft-Decision-1.1 model)`,
+            `azure alias ${model} must send the decision-1-1 deployment name to Azure`,
           );
         }
       }

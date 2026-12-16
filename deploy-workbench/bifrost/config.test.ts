@@ -785,21 +785,25 @@ describe("bifrost config.json", () => {
         "the azure key's value is the service principal's secret reference, not a literal",
       );
 
-      // The deployment names come from the module that creates them, so the
-      // gateway cannot name a deployment the Pulumi program did not build.
+      // The deployment names the gateway sends to Azure come from the module
+      // that creates them, so the gateway cannot name a deployment the Pulumi
+      // program did not build. Like the Fireworks key, the listed name is the
+      // model's catalogue name and the alias's `model_id` is the wire id
+      // (the deployment name), so /v1/models keeps the datasheet row.
+      const wireIds = key.models.map((model) => wireId(key, model));
       assert.deepEqual(
-        [...key.models].sort(),
+        [...wireIds].sort(),
         [...foundryDeploymentNames()].sort(),
-        "the azure key's models drifted from FOUNDRY_DEPLOYMENTS: a name here is a deployment that exists, and one missing is a class the fallback cannot reach",
+        "the azure key's deployments drifted from FOUNDRY_DEPLOYMENTS: a wire id here is a deployment that exists, and one missing is a class the fallback cannot reach",
       );
-      // The deployment name (`decision-1-1`) is the Azure wire id, while the
-      // Bifrost datasheet row and the model itself are `Microsoft-Decision-1.1`.
-      // The alias's `model_name` is what lets request cost and /v1/models
-      // metadata resolve to that row instead of listing the deployment bare.
       for (const model of key.models) {
         const alias = key.aliases?.[model];
         assert.ok(alias, `azure model ${model} has no alias, so it would be priced and listed bare`);
-        assert.equal(alias.model_id, model, `azure alias ${model} must keep the deployment wire id`);
+        assert.equal(
+          alias.model_id,
+          "decision-1-1",
+          `azure alias ${model} must send the decision-1-1 deployment name to Azure`,
+        );
         assert.equal(
           alias.model_name,
           "Microsoft-Decision-1.1",
