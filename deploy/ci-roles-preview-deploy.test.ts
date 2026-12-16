@@ -494,6 +494,10 @@ describe("githubActionsPreviewDeploy", () => {
       "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*",
     ]);
     assert.equal(identity.Condition, undefined);
+    const readIdentity = webAnswerStatement("ReadPreviewWebAnswerWorkloadIdentity");
+    assert.deepEqual(asList(readIdentity.Action), ["bedrock-agentcore:GetWorkloadIdentity"]);
+    assert.deepEqual(asList(readIdentity.Resource), asList(identity.Resource));
+    assert.equal(readIdentity.Condition, undefined);
     assert.ok(JSON.stringify(githubActionsPreviewWebAnswer).length < 6144);
   });
 

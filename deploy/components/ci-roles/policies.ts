@@ -1990,6 +1990,9 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
       },
     },
     {
+      // AgentCore creates this identity for the Gateway. The exact identity
+      // name and tags come from AgentCore, so the preview name prefix is the
+      // ceiling.
       Sid: "PreviewWebAnswerWorkloadIdentity",
       Effect: "Allow",
       Action: [
