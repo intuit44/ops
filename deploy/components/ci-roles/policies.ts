@@ -1514,8 +1514,10 @@ export const githubActionsPulumiPlan: PolicyDocument = {
 const PREVIEW_ROLES = "arn:aws:iam::333022194791:role/gp-pr-*";
 const PREVIEW_GATEWAYS = "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*";
 // AgentCore creates the Gateway's workload identity when it builds the Gateway.
-const PREVIEW_WORKLOAD_IDENTITIES =
-  "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*";
+const PREVIEW_WORKLOAD_IDENTITIES = [
+  "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default",
+  "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*",
+];
 
 // Every resource a preview stack creates carries these, from the stack's
 // `aws:defaultTags` in omni's `infra-cli.ts`. Required on create so a new

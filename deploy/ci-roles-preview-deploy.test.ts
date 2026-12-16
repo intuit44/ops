@@ -491,6 +491,7 @@ describe("githubActionsPreviewDeploy", () => {
       "bedrock-agentcore:DeleteWorkloadIdentity",
     ]);
     assert.deepEqual(asList(identity.Resource), [
+      "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default",
       "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*",
     ]);
     assert.equal(identity.Condition, undefined);
