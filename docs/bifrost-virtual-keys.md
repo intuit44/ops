@@ -341,7 +341,7 @@ uniform and a mistake is uniform:
   catch anything. **Amended:** per-provider budgets are now in the template. The
   `bedrock` entry carries `[{ "max_limit": 1500, "reset_duration": "1M" }]`, the
   `azure` entry carries `[{ "max_limit": 100, "reset_duration": "1M" }]` (added
-  2026-12-15 with the Microsoft-Decision-1.1 deployment), and the `fireworks`
+  2026-12-15 with the decision-1-1 deployment, serving the Microsoft-Decision-1.1 model), and the `fireworks`
   entry carries none, so per-person Bedrock spend is capped at $1500 and Azure
   at $100 a calendar month and DeepSeek stays uncapped
   ([`bifrost-reconciler.md`](./bifrost-reconciler.md), decision 18). The

@@ -60,7 +60,13 @@
         {
           "name": "azure-foundry",
           "value": "env.AZURE_CLIENT_SECRET",
-          "models": ["Microsoft-Decision-1.1"],
+          "models": ["decision-1-1"],
+          "aliases": {
+            "decision-1-1": {
+              "model_id": "decision-1-1",
+              "model_name": "Microsoft-Decision-1.1"
+            }
+          },
           "weight": 1,
           "azure_key_config": {
             "endpoint": "https://goodparty-foundry.services.ai.azure.com",

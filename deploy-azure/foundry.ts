@@ -328,6 +328,11 @@ export const createFoundry = ({
     tags,
   });
 
+  // The Pulumi resource name and Azure deployment name both come from
+  // `entry.deployment`, which is not always the model id: Azure rejects a
+  // deployment resource name containing a reserved word such as "Microsoft"
+  // (`ContainsReservedWord`), so the Microsoft-Decision-1.1 model is deployed
+  // as `decision-1-1`.
   const deployments = createDeployments
     ? FOUNDRY_DEPLOYMENTS.map(
         (entry: FoundryDeployment) =>

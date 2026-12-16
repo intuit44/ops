@@ -45,7 +45,7 @@ Success, in the order it should be proven:
    gateway and attributable, because each key belongs to a person. **The caps
    are per provider**: a per-person Bedrock budget of $1500 per calendar month,
    an Azure budget of $100 per calendar month (added 2026-12-15 with the
-   Microsoft-Decision-1.1 deployment), and no budget at all on Fireworks, so
+   decision-1-1 deployment, serving the Microsoft-Decision-1.1 model), and no budget at all on Fireworks, so
    DeepSeek is uncapped. Those lines live in
    `deploy-workbench/bifrost/vk-mint-template.json` and the reconciler
    converges every key to them

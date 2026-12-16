@@ -18,9 +18,11 @@
  * pending a deployment of its own.
  *
  * Step 4 creates exactly `FOUNDRY_DEPLOYMENTS`. On 2026-12-15 the one entry
- * changed from `gpt-6.2-sol` to the specialised `Microsoft-Decision-1.1`
- * (`covers: null`): the GPT deployment was deprovisioned and the plan's own
- * illustration of a specialised model took its place. `openai.gpt-6.2-sol`
+ * changed from the `gpt-6.2-sol` deployment to the specialised
+ * `Microsoft-Decision-1.1` model (`covers: null`), deployed as `decision-1-1`
+ * because Azure rejects `Microsoft` as a reserved word in a resource name. The
+ * GPT deployment was deprovisioned and the plan's own illustration of a
+ * specialised model took its place. `openai.gpt-6.2-sol`
  * is therefore back in `FOUNDRY_PENDING` rather than deployed. Each later
  * promotion is its own PR that moves one class from `FOUNDRY_PENDING` into
  * `FOUNDRY_DEPLOYMENTS`, which is why the pending list exists at all: a
@@ -31,7 +33,12 @@ import { WORKBENCH_MODELS } from "./bedrock-models";
 
 /** A deployment this project creates. */
 export type FoundryDeployment = {
-  /** The Azure deployment name. This is the wire id in `config.json`, not the model id. */
+  /**
+   * The Azure deployment name. This is the wire id in `config.json`, not the
+   * model id: Azure rejects a deployment resource name containing a reserved
+   * word such as `Microsoft`, so `Microsoft-Decision-1.1` is deployed as
+   * `decision-1-1`.
+   */
   deployment: string;
   /** The catalogue model and its version, for the human reading the list. */
   model: string;
@@ -75,8 +82,9 @@ export type FoundryPending = {
  * The deployments this project creates.
  *
  * One entry, the specialised decision model, changed on 2026-12-15: the
- * `gpt-6.2-sol` deployment was deprovisioned and `Microsoft-Decision-1.1` took
- * its place. Its `covers: null` marks it as a specialised model — served on
+ * `gpt-6.2-sol` deployment was deprovisioned and the `Microsoft-Decision-1.1`
+ * model took its place, deployed as `decision-1-1`. Its `covers: null` marks it
+ * as a specialised model — served on
  * Bifrost's decision request type (`/v1/decisions`, routed to Azure's
  * `/providers/microsoft/v1/systemone`), not as a stand-in for any served chat
  * class — and `openai.gpt-6.2-sol` is back in `FOUNDRY_PENDING`.
@@ -88,13 +96,16 @@ export type FoundryPending = {
  */
 export const FOUNDRY_DEPLOYMENTS: FoundryDeployment[] = [
   {
-    deployment: "Microsoft-Decision-1.1",
+    // The model id is `Microsoft-Decision-1.1`; the resource name is
+    // `decision-1-1` because Azure rejects `Microsoft` as a reserved word in a
+    // deployment name (`ContainsReservedWord`).
+    deployment: "decision-1-1",
     model: "Microsoft-Decision-1.1",
     version: "1",
     format: "Microsoft",
     covers: null,
     verdict: "specialised",
-    note: "the plan's Microsoft-Decision illustration (§5.5), replacing the GPT-6.2-Sol deployment on 2026-12-15; serves decisions on /providers/microsoft/v1/systemone, not chat",
+    note: "the plan's Microsoft-Decision illustration (§5.5), deploying the Microsoft-Decision-1.1 model as decision-1-1 on 2026-12-15 in place of the GPT-6.2-Sol deployment; serves decisions on /providers/microsoft/v1/systemone, not chat",
   },
 ];
 
@@ -142,12 +153,13 @@ export const FOUNDRY_GAPS: FoundryGap[] = [
 export const FOUNDRY_PENDING: FoundryPending[] = [
   {
     // Was the deployed class until 2026-12-15, when its deployment was
-    // deprovisioned in favour of Microsoft-Decision-1.1. Same mapping as
+    // deprovisioned in favour of the Microsoft-Decision-1.1 model (deployed as
+    // decision-1-1). Same mapping as
     // §5.2's covered row; pending until somebody promotes it again.
     covers: "openai.gpt-6.2-sol",
     deployment: "gpt-6.2-sol",
     because:
-      "§5.2 covered; the Azure deployment was deprovisioned on 2026-12-15 to host Microsoft-Decision-1.1, and this class is promoted back as its own PR",
+      "§5.2 covered; the Azure deployment was deprovisioned on 2026-12-15 to host the Microsoft-Decision-1.1 model (deployed as decision-1-1), and this class is promoted back as its own PR",
   },
   {
     covers: "openai.gpt-6.1-terra",

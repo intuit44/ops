@@ -194,15 +194,16 @@ const ENV_REFERENCE = /^env\.([A-Z][A-Z0-9_]*)$/;
  * the size the weekly review aims for.
  *
  * `azure` carries a *specialised* model rather than a chat class: on 2026-12-15
- * the GPT-6.2-Sol deployment was deprovisioned and `Microsoft-Decision-1.1`
- * took its place, reachable on Bifrost's `/v1/decisions` route and not a
- * stand-in for any served chat class. It is listed here because it is the
- * gateway's third configured provider and the class set is now what pins
- * every provider in `config.json`; the "agreed eight" below is the chat fleet
- * and this is the one non-chat entry.
+ * the GPT-6.2-Sol deployment was deprovisioned and the `Microsoft-Decision-1.1`
+ * model took its place, deployed as `decision-1-1` (Azure rejects `Microsoft`
+ * as a reserved word in a deployment name), reachable on Bifrost's
+ * `/v1/decisions` route and not a stand-in for any served chat class. It is
+ * listed here because it is the gateway's third configured provider and the
+ * class set is now what pins every provider in `config.json`; the "agreed
+ * eight" below is the chat fleet and this is the one non-chat entry.
  */
 const SERVED_MODEL_CLASSES: Record<string, string[]> = {
-  azure: ["Microsoft-Decision-1.1"],
+  azure: ["decision-1-1"],
   bedrock: [
     "global.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-opus-5-5",
@@ -791,6 +792,20 @@ describe("bifrost config.json", () => {
         [...foundryDeploymentNames()].sort(),
         "the azure key's models drifted from FOUNDRY_DEPLOYMENTS: a name here is a deployment that exists, and one missing is a class the fallback cannot reach",
       );
+      // The deployment name (`decision-1-1`) is the Azure wire id, while the
+      // Bifrost datasheet row and the model itself are `Microsoft-Decision-1.1`.
+      // The alias's `model_name` is what lets request cost and /v1/models
+      // metadata resolve to that row instead of listing the deployment bare.
+      for (const model of key.models) {
+        const alias = key.aliases?.[model];
+        assert.ok(alias, `azure model ${model} has no alias, so it would be priced and listed bare`);
+        assert.equal(alias.model_id, model, `azure alias ${model} must keep the deployment wire id`);
+        assert.equal(
+          alias.model_name,
+          "Microsoft-Decision-1.1",
+          `azure alias ${model} must name the canonical model the datasheet prices`,
+        );
+      }
       assert.ok(
         key.models.length > 0,
         "an empty model list is deny-by-default in v2 semantics, so the provider would serve nothing",

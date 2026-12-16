@@ -113,11 +113,16 @@ describe("the three Foundry lists partition the served classes", () => {
   });
 
   // One deployment, and since 2026-12-15 it is the specialised
-  // Microsoft-Decision-1.1 rather than a chat class. A second entry here
-  // before its promotion PR is a deployment nobody reviewed the cost or the
-  // quota for.
+  // Microsoft-Decision-1.1 model rather than a chat class, under the valid
+  // Azure resource name `decision-1-1` because Azure rejects "Microsoft" as a
+  // reserved word in a deployment name. A second entry here before its
+  // promotion PR is a deployment nobody reviewed the cost or the quota for.
   it("ships the specialised Decision-1.1 deployment", () => {
-    assert.deepEqual(foundryDeploymentNames(), ["Microsoft-Decision-1.1"]);
+    assert.deepEqual(foundryDeploymentNames(), ["decision-1-1"]);
+    const [entry] = FOUNDRY_DEPLOYMENTS;
+    assert.equal(entry?.model, "Microsoft-Decision-1.1");
+    assert.equal(entry?.version, "1");
+    assert.equal(entry?.format, "Microsoft");
   });
 
   // `covers: null` is for a specialised model reachable only by its own request

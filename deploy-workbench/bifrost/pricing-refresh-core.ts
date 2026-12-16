@@ -244,8 +244,9 @@ const record = (value: unknown): Record<string, unknown> =>
  * That list is **empty as of 2026-12-15**: `azure` was in it (step 5 of
  * `docs/foundry-backup-provider.md` kept every managed key away from it) and was
  * removed when the engineer made `azure` a managed provider with a $100/month
- * cap in the key template. Its models (`Microsoft-Decision-1.1` since the same
- * day, previously `gpt-6.2-sol`) are therefore checked like any other provider's,
+ * cap in the key template. Its models (`decision-1-1`, the deployment serving
+ * the `Microsoft-Decision-1.1` model, since the same day; previously
+ * `gpt-6.2-sol`) are therefore checked like any other provider's,
  * and any future unmanaged provider is excluded by being named in that list —
  * the check reads the list, not the name `azure`. The alarm-cost argument was
  * never the premise.

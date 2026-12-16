@@ -227,8 +227,8 @@ describe("bifrost virtual-key template", () => {
           // name, which is the control-plane wire id.
           assert.equal(
             model,
-            "Microsoft-Decision-1.1",
-            `azure allows ${model}; the one deployment on the Foundry account is Microsoft-Decision-1.1`,
+            "decision-1-1",
+            `azure allows ${model}; the one deployment on the Foundry account is decision-1-1 (serving the Microsoft-Decision-1.1 model)`,
           );
         }
       }
