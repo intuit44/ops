@@ -11,9 +11,9 @@ type AnyAgent = Agent<any, any, any>
 
 const registry = new Map<string, AnyAgent>()
 
-export const registerAgent = <Intake, Input, Output>(
-  agent: Agent<Intake, Input, Output>,
-): Agent<Intake, Input, Output> => {
+export const registerAgent = <Input, Prompt, Output>(
+  agent: Agent<Input, Prompt, Output>,
+): Agent<Input, Prompt, Output> => {
   if (registry.has(agent.id)) {
     throw new Error(
       `agent id "${agent.id}" is defined twice. Ids are also the Lambda name and the S3 prefix, so two agents cannot share one.`,

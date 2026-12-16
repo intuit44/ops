@@ -10,12 +10,12 @@ import type { Logger } from './log'
 //
 //   prepare  →  the agentic loop  →  onComplete
 //
-// Intake is ordinary code that assembles what the agent should see. `onComplete`
-// is ordinary code that acts on what it decided. Both are part of the agent
-// because both are the agent's business, and both are testable, which a model is
-// not. Delegate already has this shape — an LLM chooses postmortems, a
-// deterministic half posts the review — and this makes it the framework's rather
-// than that agent's private arrangement.
+// `prepare` is ordinary code that assembles what the agent should see, and
+// `onComplete` is ordinary code that acts on what it decided. Both are part of
+// the agent because both are the agent's business, and both are testable, which
+// a model is not. Delegate already has this shape — an LLM chooses postmortems,
+// a deterministic half posts the review — and this makes it the framework's
+// rather than that agent's private arrangement.
 
 export type World = {
   // The moment every tool must answer as of. A live run passes the wall clock;

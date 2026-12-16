@@ -37,8 +37,9 @@ type CaseWorld = {
 // test body, and it imports whatever assertions it wants from `node:test`.
 //
 // `judgeThat` is the one thing a plain assertion cannot do. It asks a judge model
-// whether a statement holds of this attempt's answer and throws with the judge's
-// reason when it does not.
+// whether a statement holds of this attempt's answer. It does not itself throw:
+// a failed or errored judgment is recorded, every judgment the check started is
+// awaited, and the attempt fails with the reasons once the check has finished.
 type CheckContext<Output> = {
   output: Output
   judgeThat: (statement: string) => Promise<void>
