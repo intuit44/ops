@@ -106,15 +106,17 @@ describe("gpApiPreviewRoleBoundary", () => {
 
   // A custom browser is account-owned and carries its own role and network
   // settings, and the session actions alone are what the agent tools call.
-  it("limits AgentCore to managed browser sessions and managed web search", () => {
+  it("limits AgentCore to managed tools and preview-tagged Gateway invocation", () => {
     const statements = gpApiPreviewRoleBoundary.Statement.filter((s) =>
       asList(s.Action).some((a) => /^(bedrock-agentcore|bedrock-websearch):/i.test(a))
     );
     assert.deepEqual(statements.map((s) => s.Sid), [
       "AgentCoreManagedBrowser",
       "AgentCoreWebSearch",
+      "AgentCoreWebAnswer",
+      "AgentCorePreviewWebAnswer",
     ]);
-    const [browser, search] = statements;
+    const [browser, search, webAnswer, answer] = statements;
     assert.deepEqual(asList(browser.Action), [
       "bedrock-agentcore:StartBrowserSession",
       "bedrock-agentcore:GetBrowserSession",
@@ -130,6 +132,19 @@ describe("gpApiPreviewRoleBoundary", () => {
       Effect: "Allow",
       Action: "bedrock-agentcore:InvokeWebSearch",
       Resource: "arn:aws:bedrock-agentcore:us-west-2:aws:tool/web-search.v1",
+    });
+    assert.deepEqual(webAnswer, {
+      Sid: "AgentCoreWebAnswer",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:InvokeWebAnswer"],
+      Resource: "arn:aws:bedrock-agentcore:us-east-1:aws:tool/web-answer.v1",
+    });
+    assert.deepEqual(answer, {
+      Sid: "AgentCorePreviewWebAnswer",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:InvokeGateway"],
+      Resource: "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*",
+      Condition: { StringEquals: { "aws:ResourceTag/Environment": "preview" } },
     });
   });
 

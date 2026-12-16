@@ -708,9 +708,21 @@ the state lock for update, import, refresh and destroy, not preview, and
 under "What step 4 found"). The role's state writes stop at `gp-api-pr-*`.
 
 **The inline policy is close to its quota.** The role's document is now
-9,685 of the 10,240 characters a role's inline policies share. A widening
-that does not fit moves the diff's statements into a managed policy of
-their own.
+9,138 of the 10,240 characters a role's inline policies share. Per-PR Web
+Answer Gateways use their own managed policy, `GitHubActionsPreviewWebAnswer`,
+so the inline document has room for a small widening.
+
+## Per-PR AgentCore Web Answer Gateways
+
+The preview deploy role creates and deletes one `Environment=preview`
+`Project=gp-api` Gateway in us-east-1 per gp-api preview. Its managed policy
+permits Gateway targets and passes only `gp-pr-*` roles to AgentCore with the
+preview tags on the request. `GpApiPreviewRoleBoundary` permits the preview task
+role to call `InvokeGateway` on a preview-tagged Gateway, and no other Gateway.
+It also allows `InvokeWebAnswer` on the AWS-owned Web Answer tool in us-east-1
+so the preview Gateway's own service role can reach the connector. A preview
+stack deleting its stack removes the Gateway, target and service role with it;
+a missing teardown never touches dev or prod.
 
 ## AgentCore web search
 
