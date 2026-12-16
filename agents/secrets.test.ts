@@ -142,4 +142,16 @@ describe('loading agent secrets', () => {
     assert.equal(env.DATABRICKS_WAREHOUSE_ID, undefined)
     assert.match(JSON.stringify(warnings[0]?.fields), /DATABRICKS_WAREHOUSE_ID/)
   })
+
+  it('does not log a malformed secret, because a parse error quotes its input', async () => {
+    // Node's JSON.parse error includes a slice of the string it failed on, so a
+    // short malformed secret can end up in CloudWatch verbatim. The warning says
+    // only that it did not parse.
+    const { client } = withSecret('sk-live-abc123-not-json')
+    const { log, warnings } = fakeLog()
+    const env: NodeJS.ProcessEnv = { AGENT_SECRETS_ARN: 'arn:aws:secret' }
+    await secretLoader({ env, client, log })()
+    assert.equal(warnings.length, 1)
+    assert.doesNotMatch(JSON.stringify(warnings[0]), /sk-live-abc123/)
+  })
 })

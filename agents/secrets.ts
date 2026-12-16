@@ -31,17 +31,29 @@ export type LoadSecretOptions = {
 
 const SECRET_ID_ENV = 'AGENT_SECRETS_ARN'
 
+// A secret read should take milliseconds. Ten seconds is generous for a cold
+// TLS handshake and short enough that a stall does not outlast the run.
+export const SECRET_READ_TIMEOUT_MS = 10_000
+
 const fetchSecrets = async (options: LoadSecretOptions): Promise<boolean> => {
   const env = options.env ?? process.env
   const log = options.log ?? logger
   const secretId = env[SECRET_ID_ENV]
   if (!secretId) return false
 
-  const client = options.client ?? new SecretsManagerClient({})
+  // Bounded, because this await is before the run's own deadline handling: a
+  // stalled Secrets Manager call that never times out would consume the
+  // shutdown margin and let the invocation be killed before it records anything.
+  // The SDK's default handler does not bound a stalled request, so the abort
+  // signal is what does.
+  const client =
+    options.client ??
+    new SecretsManagerClient({ requestHandler: { requestTimeout: SECRET_READ_TIMEOUT_MS } })
   let secretString: string | undefined
   try {
     const result = await client.send(
       new GetSecretValueCommand({ SecretId: secretId }),
+      { abortSignal: AbortSignal.timeout(SECRET_READ_TIMEOUT_MS) },
     )
     secretString = result.SecretString
   } catch (error) {
@@ -63,9 +75,12 @@ const fetchSecrets = async (options: LoadSecretOptions): Promise<boolean> => {
   let parsed: unknown
   try {
     parsed = JSON.parse(secretString)
-  } catch (error) {
+  } catch {
+    // No error value in the log line: Node's JSON.parse error quotes a slice of
+    // its input, so a short malformed secret can land credential material in
+    // CloudWatch. The fact that it did not parse is the whole signal.
     log.warn(
-      { secretId, error: String(error) },
+      { secretId },
       'agent secrets is not JSON; continuing without it',
     )
     return false
