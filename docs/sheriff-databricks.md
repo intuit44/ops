@@ -1,8 +1,9 @@
 # Break glass for Databricks roles
 
-> **Status: built, not yet live.** The code is in `deploy-infrastructure/sheriff/`.
-> It goes live once the manual setup below is done. Until then the Databricks
-> roles show in the modal and refuse requests with a "not set up yet" error.
+> **Status: live.** The code is in `deploy-infrastructure/sheriff/`, and the
+> Databricks roles are granted through `/breakglass`. If the Databricks
+> credentials are missing from the `sheriff` secret, requests refuse with a
+> "not set up yet" error.
 
 This extends [`sheriff.md`](./sheriff.md), the `/breakglass` tool that is the
 only way to get AWS admin, so it can also grant three Databricks Unity Catalog
@@ -29,20 +30,24 @@ part that lives in this repo: what changed, the setup, and how to check it.
 | Role | Request | Approve |
 |---|---|---|
 | `aws:admin` | `Engineers` | `Approvers` |
-| `databricks:pii_viewer`, `databricks:transformer`, `databricks:admin` | `Engineers` | `Data Engineers` |
+| `databricks:transformer`, `databricks:admin` | `Data Engineers` | `Data Engineers` |
+| `databricks:pii_viewer` | any Databricks user whose user name matches their Slack email | `Data Engineers` |
 
-All three are IAM Identity Center groups, checked live on every submit and
-every click. All three are mirrored from Google Workspace by the group-sync
-job: `engineering@`, `eng-admin@` and `data_engineers@`. To add or remove an
+The three Identity Center groups are checked live on every submit and every
+click, and all three are mirrored from Google Workspace by the group-sync job:
+`engineering@`, `eng-admin@` and `data_engineers@`. To add or remove an
 approver for the Databricks roles, change `data_engineers@goodparty.org`. The
 approver can never be the requester.
 
-A Databricks request also needs a Databricks user whose user name is the
-requester's Slack email, because that is who the grant lands on.
+A `pii_viewer` request does not call Identity Center. It needs only a Slack
+email that matches a Databricks user name through the SCIM lookup, because that
+is who the grant lands on. A `transformer` or `admin` request needs both that
+Databricks user and membership in `Data Engineers` in Identity Center.
 
 The Databricks groups (`data-engineers`, `dbt-users`) cannot be the gate:
 Databricks only shows group members to workspace or account admins, and
-`sheriff-databricks` is neither.
+`sheriff-databricks` is neither. That is why the group gates are Identity
+Center groups and the open `pii_viewer` gate is a Databricks user lookup.
 
 To change who approves a role, set its `approvers` in `roles.ts` to an
 Identity Center group, and name that group's ARN in the `MembershipGates`
@@ -259,9 +264,12 @@ shows up with `run_as` set to the role.
 - `system.access.audit` is not yet readable by the approvers. The governance
   notes ask for that, and for a weekly report of every statement run under a
   role. Both are data platform work, not sheriff's.
-- Every engineer can request every Databricks role, including `admin`. That is
-  broader than the governance notes, which limit `transformer` and `admin` to
-  data platform people.
+- `pii_viewer` is open to any Databricks user, while the governance notes ask
+  for a curated audience. The gate is config-shaped in `roles.ts`, so narrowing
+  it to a group later is a one-line change. `transformer` and `admin` are
+  limited to `Data Engineers`.
+- The data-engineer mask exemption (#109) is still in place. Removing it is a
+  separate ticket, after this change is live.
 - `membership.unmanaged` is informational, not an alarm, the same as on AWS.
   Promoting it is the open follow-up in `sheriff.md`, and it should wait until
   step 7 has cleared the standing grants.

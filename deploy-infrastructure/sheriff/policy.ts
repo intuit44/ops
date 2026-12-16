@@ -167,8 +167,8 @@ export const withinDurationCap = (seconds: number): boolean =>
   seconds > 0 && seconds <= MAX_DURATION_SECONDS;
 
 /**
- * The decision-time approver gate, resolved live from the `Approvers` Identity
- * Center group exactly as the requester is resolved from `Engineers`.
+ * The decision-time approver gate, resolved live from the role's approver
+ * Identity Center group, the same way a group-gated requester is resolved.
  *
  * Every deny path keeps its own message so the clicker knows what to fix, and
  * `identity-store-error` is explicit rather than silent: if Identity Store
@@ -358,52 +358,62 @@ export const evaluateDecision = (args: {
 };
 
 /**
- * The three ways a requester can fail the step-4 eligibility gate. Each gets
- * its own message so the requester knows what to fix; all three are keyed to
- * `reason_block`, the only block `view_submission` errors can address for this
- * modal.
+ * The ways a requester can fail the step-4 eligibility gate. Each gets its own
+ * message naming the role and who to ask, so the requester knows what to fix;
+ * all are keyed to `reason_block`, the only block `view_submission` errors can
+ * address for this modal.
  */
 export type EligibilityFailure =
   | "no-slack-email"
+  | "no-databricks-user"
   | "no-identity-user"
-  | "not-engineer";
+  | "not-group-member";
 
 export const eligibilityErrorMessage = (
   failure: EligibilityFailure,
+  role: RoleConfig,
   email?: string,
 ): string => {
+  const group = role.requester.kind === "group" ? role.requester.group : null;
   switch (failure) {
     case "no-slack-email":
-      return "Slack did not return an email address for your account. Add an email to your Slack profile (and ask an engineer to confirm the app's users:read.email scope), then try again.";
+      return `Slack did not return an email address for your account. Add an email to your Slack profile (and ask an engineer to confirm the app's users:read.email scope), then try again to request ${role.label}.`;
+    case "no-databricks-user":
+      return `No Databricks user matches ${email ?? "your Slack email"}, which is required to request ${role.label}. Ask a data engineer to check your Databricks account.`;
     case "no-identity-user":
-      return `No AWS Identity Center user matches ${email ?? "your Slack email"}. Ask an engineer to create or check your Identity Center account.`;
-    case "not-engineer":
-      return `Your Identity Center account (${email ?? "your email"}) is not a member of the Engineers group, which is required to request break-glass access. Ask an engineer to add you.`;
+      return `No AWS Identity Center user matches ${email ?? "your Slack email"}, which is required to request ${role.label} because it is limited to the ${group?.name ?? "requester"} group. Ask an engineer to create or check your Identity Center account.${group ? ` ${group.howToJoin}` : ""}`;
+    case "not-group-member":
+      return `Your Identity Center account (${email ?? "your email"}) is not a member of the ${group?.name ?? "requester"} group, which is required to request ${role.label}.${group ? ` ${group.howToJoin}` : ""}`;
   }
 };
 
 export type EligibilityResult =
-  | { ok: true; email: string; identityStoreUserId: string }
+  | { ok: true; email: string; identityStoreUserId?: string }
   | { ok: false; failure: EligibilityFailure; email?: string };
 
 /**
- * Pure form of the request-time gate. The handler does the Slack and Identity
- * Store calls and passes their results here, so the three failure modes are
- * testable without AWS or Slack. Evaluation order is the order the messages
- * imply: no email, then no user, then not an engineer.
+ * Pure form of the request-time gate. The handler does the Slack, Identity
+ * Store and Databricks calls and passes their results here, so each failure
+ * mode is testable without AWS, Slack or Databricks. A role open to any
+ * Databricks user needs only the Slack email; a group-gated role also needs
+ * the Identity Center user and its membership in the role's group.
  */
 export const evaluateEligibility = (args: {
+  role: RoleConfig;
   slackEmail: string | null | undefined;
-  identityStoreUserId: string | null | undefined;
-  isEngineersMember: boolean | null | undefined;
+  identityStoreUserId?: string | null;
+  isGroupMember?: boolean | null;
 }): EligibilityResult => {
   const email = args.slackEmail?.trim();
   if (!email) return { ok: false, failure: "no-slack-email" };
+  if (args.role.requester.kind === "databricks-user") {
+    return { ok: true, email };
+  }
   if (!args.identityStoreUserId) {
     return { ok: false, failure: "no-identity-user", email };
   }
-  if (args.isEngineersMember !== true) {
-    return { ok: false, failure: "not-engineer", email };
+  if (args.isGroupMember !== true) {
+    return { ok: false, failure: "not-group-member", email };
   }
   return { ok: true, email, identityStoreUserId: args.identityStoreUserId };
 };

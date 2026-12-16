@@ -5,6 +5,7 @@ import type { AccessAdapter } from "./sheriff/access";
 import { findDatabricksPrincipal } from "./sheriff/access";
 import {
   buildApprovalBlocks,
+  buildDecidedBlocks,
   buildDecisionOutcomeText,
   buildRequestModal,
   buildRevokedBlocks,
@@ -35,7 +36,11 @@ import {
   type RequestRecord,
 } from "./sheriff/policy";
 import { ROLES, roleConfig, roleOf } from "./sheriff/roles";
-import { APPROVERS_GROUP_ID, DATA_ENGINEERS_GROUP_ID } from "./sheriff/config";
+import {
+  APPROVERS_GROUP_ID,
+  DATA_ENGINEERS_GROUP_ID,
+  ENGINEERS_GROUP_ID,
+} from "./sheriff/config";
 
 const PII_VIEWER = roleConfig("databricks:pii_viewer")!;
 const TRANSFORMER = roleConfig("databricks:transformer")!;
@@ -378,8 +383,11 @@ describe("databricks client", () => {
 });
 
 describe("gates", () => {
-  it("keeps the Identity Center messages for every role", () => {
-    assert.match(eligibilityErrorMessage("not-engineer", "a@b"), /Engineers group/);
+  it("names the role and its group in the requester error", () => {
+    assert.match(
+      eligibilityErrorMessage("not-group-member", TRANSFORMER, "a@b"),
+      /Data Engineers group.*Databricks transformer/,
+    );
     assert.match(approverErrorMessage("not-approver", "a@b"), /Approvers group/);
   });
 });
@@ -396,6 +404,26 @@ describe("databricks copy", () => {
     const text = buildDecisionOutcomeText(dbRequest(), "approved", "UAPP", dbGrant());
     assert.match(text, /role switcher/);
     assert.doesNotMatch(text, /AdministratorAccess/);
+  });
+
+  it("warns a pii_viewer grantee that things they create while switched in belong to pii_viewer", () => {
+    const blocks = buildDecidedBlocks(
+      dbRequest(),
+      "approved",
+      "UAPP",
+      dbGrant(),
+    );
+    const text = JSON.stringify(blocks);
+    assert.match(text, /belongs to `pii_viewer`/);
+    const transformerText = JSON.stringify(
+      buildDecidedBlocks(
+        dbRequest({ role: "databricks:transformer" }),
+        "approved",
+        "UAPP",
+        dbGrant({ role: "databricks:transformer", groupId: "transformer" }),
+      ),
+    );
+    assert.doesNotMatch(transformerText, /belongs to `transformer`/);
   });
 
   it("says what was revoked", () => {
@@ -637,10 +665,23 @@ const submission = (role: string) => ({
   },
 });
 
-const identity = (engineer: boolean) => ({
+const identity = (groupIds: string[] = [], identityStoreUserId: string | null = "isid-ana") => ({
   assumeGrantRole: (async () => ({})) as never,
-  lookupIdentityStoreUserId: (async () => "isid-ana") as never,
-  isEngineersMember: (async () => engineer) as never,
+  lookupIdentityStoreUserId: (async () => identityStoreUserId) as never,
+  isGroupMember: (async (_c: unknown, _u: string, groupId: string) =>
+    groupIds.includes(groupId)) as never,
+});
+
+const identityCenterThrows = () => ({
+  assumeGrantRole: (async () => {
+    throw new Error("Identity Center must not be called for pii_viewer");
+  }) as never,
+  lookupIdentityStoreUserId: (async () => {
+    throw new Error("Identity Center must not be called for pii_viewer");
+  }) as never,
+  isGroupMember: (async () => {
+    throw new Error("Identity Center must not be called for pii_viewer");
+  }) as never,
 });
 
 const databricksUser = (principal: string | null) => ({
@@ -649,66 +690,127 @@ const databricksUser = (principal: string | null) => ({
 });
 
 describe("handleViewSubmission for a Databricks role", () => {
-  it("records the role and both principals, then hands the post to the async path", async () => {
+  it("accepts a non-engineer with no Identity Center user for pii_viewer", async () => {
     const { store, named } = recordingStore();
     const invoked: unknown[] = [];
-    const { slack } = fakeSlackClient("ana@goodparty.org");
-    const response = await handleViewSubmission(submission("databricks:pii_viewer"), slack, {
-      store,
-      ...identity(true),
-      ...databricksUser(PRINCIPAL),
-      invokeSelf: async (payload) => {
-        invoked.push(payload);
+    const response = await handleViewSubmission(
+      submission("databricks:pii_viewer"),
+      fakeSlackClient("staff@goodparty.org").slack,
+      {
+        store,
+        ...identityCenterThrows(),
+        ...databricksUser("users/staff@goodparty.org"),
+        invokeSelf: async (payload) => {
+          invoked.push(payload);
+        },
       },
-    });
+    );
     assert.deepEqual(JSON.parse(response.body), { response_action: "clear" });
     const [[, request]] = named("putRequest") as [string, RequestRecord][];
     assert.equal(request.role, "databricks:pii_viewer");
-    assert.equal(request.requesterPrincipal, PRINCIPAL);
-    assert.equal(request.requesterIdentityStoreId, "isid-ana");
-    assert.equal(principalOf(request), PRINCIPAL);
+    assert.equal(request.requesterPrincipal, "users/staff@goodparty.org");
+    assert.equal("requesterIdentityStoreId" in request, false);
     assert.equal((invoked[0] as { action: string }).action, "post-request");
   });
 
-  it("refuses a requester outside Engineers before asking Databricks", async () => {
+  it("refuses a requester with no Identity Center user for transformer, admin and AWS admin with role-specific messages", async () => {
+    for (const role of [
+      "databricks:transformer",
+      "databricks:admin",
+      "aws:admin",
+    ]) {
+      const { store, named } = recordingStore();
+      const response = await handleViewSubmission(
+        submission(role),
+        fakeSlackClient("staff@goodparty.org").slack,
+        {
+          store,
+          ...identity([], null),
+          ...databricksUser("users/staff@goodparty.org"),
+        },
+      );
+      assert.match(response.body, /No AWS Identity Center user matches staff@goodparty\.org/);
+      assert.match(response.body, new RegExp(roleConfig(role)!.label.replace(/[()]/g, "\\$&")));
+      assert.equal(named("putRequest").length, 0, role);
+    }
+  });
+
+  it("refuses a pii_viewer request whose Slack email has no Databricks user", async () => {
     const { store, named } = recordingStore();
-    let askedDatabricks = false;
     const response = await handleViewSubmission(
-      submission("databricks:transformer"),
-      fakeSlackClient("ana@goodparty.org").slack,
-      {
-        store,
-        ...identity(false),
-        loadDatabricksClient: (async () => {
-          askedDatabricks = true;
-          return {};
-        }) as never,
-      },
+      submission("databricks:pii_viewer"),
+      fakeSlackClient("staff@goodparty.org").slack,
+      { store, ...identityCenterThrows(), ...databricksUser(null) },
     );
-    assert.match(response.body, /Engineers group/);
-    assert.equal(askedDatabricks, false);
+    assert.match(
+      response.body,
+      /No Databricks user matches staff@goodparty\.org.*Databricks pii_viewer/,
+    );
     assert.equal(named("putRequest").length, 0);
+  });
+
+  it("refuses an Engineers member outside Data Engineers for transformer and admin", async () => {
+    for (const role of ["databricks:transformer", "databricks:admin"]) {
+      const { store, named } = recordingStore();
+      const response = await handleViewSubmission(
+        submission(role),
+        fakeSlackClient("eng@goodparty.org").slack,
+        {
+          store,
+          ...identity([ENGINEERS_GROUP_ID]),
+          ...databricksUser("users/eng@goodparty.org"),
+        },
+      );
+      assert.match(response.body, /Data Engineers group/);
+      assert.equal(named("putRequest").length, 0, role);
+    }
+  });
+
+  it("accepts an Engineers member for AWS admin", async () => {
+    const { store, named } = recordingStore();
+    const response = await handleViewSubmission(
+      submission("aws:admin"),
+      fakeSlackClient("eng@goodparty.org").slack,
+      { store, ...identity([ENGINEERS_GROUP_ID]) },
+    );
+    assert.deepEqual(JSON.parse(response.body), { response_action: "clear" });
+    const [[, request]] = named("putRequest") as [string, RequestRecord][];
+    assert.equal(request.role, "aws:admin");
+    assert.equal(request.requesterIdentityStoreId, "isid-ana");
+  });
+
+  it("accepts a Data Engineer for transformer and admin", async () => {
+    for (const role of ["databricks:transformer", "databricks:admin"]) {
+      const { store, named } = recordingStore();
+      const response = await handleViewSubmission(
+        submission(role),
+        fakeSlackClient("de@goodparty.org").slack,
+        {
+          store,
+          ...identity([DATA_ENGINEERS_GROUP_ID]),
+          ...databricksUser("users/de@goodparty.org"),
+        },
+      );
+      assert.deepEqual(JSON.parse(response.body), { response_action: "clear" }, role);
+      const [[, request]] = named("putRequest") as [string, RequestRecord][];
+      assert.equal(request.role, role);
+      assert.equal(request.requesterPrincipal, "users/de@goodparty.org");
+      assert.equal(request.requesterIdentityStoreId, "isid-ana");
+    }
   });
 
   it("says Databricks is not set up when the credentials are missing", async () => {
     const { store, named } = recordingStore();
     const response = await handleViewSubmission(
       submission("databricks:admin"),
-      fakeSlackClient("ana@goodparty.org").slack,
-      { store, ...identity(true), loadDatabricksClient: (async () => null) as never },
+      fakeSlackClient("de@goodparty.org").slack,
+      {
+        store,
+        ...identity([DATA_ENGINEERS_GROUP_ID]),
+        loadDatabricksClient: (async () => null) as never,
+      },
     );
     assert.match(response.body, /not set up yet/);
-    assert.equal(named("putRequest").length, 0);
-  });
-
-  it("refuses an engineer with no Databricks user", async () => {
-    const { store, named } = recordingStore();
-    const response = await handleViewSubmission(
-      submission("databricks:pii_viewer"),
-      fakeSlackClient("ana@goodparty.org").slack,
-      { store, ...identity(true), ...databricksUser(null) },
-    );
-    assert.match(response.body, /No Databricks user matches ana@goodparty\.org/);
     assert.equal(named("putRequest").length, 0);
   });
 });
@@ -862,5 +964,71 @@ describe("handleApprove for a Databricks request", () => {
     assert.equal(granted, false);
     assert.deepEqual(named("getActiveGrant")[0].slice(1), [PRINCIPAL, "databricks:pii_viewer"]);
     assert.equal(named("beginActiveGrant").length, 0);
+  });
+});
+
+describe("pii_viewer request with no Identity Center id", () => {
+  it("approves, grants and revokes through the fakes", async () => {
+    const calls: string[] = [];
+    const { store: submitStore, named } = recordingStore();
+    const response = await handleViewSubmission(
+      submission("databricks:pii_viewer"),
+      fakeSlackClient("staff@goodparty.org").slack,
+      {
+        store: submitStore,
+        ...identityCenterThrows(),
+        ...databricksUser("users/staff@goodparty.org"),
+        invokeSelf: async () => undefined,
+      },
+    );
+    assert.deepEqual(JSON.parse(response.body), { response_action: "clear" });
+    const [[, request]] = named("putRequest") as [string, RequestRecord][];
+    assert.equal("requesterIdentityStoreId" in request, false);
+
+    const { store: approveStore, named: approveNamed } = recordingStore({
+      request,
+    });
+    const approveResponse = await handleApprove(
+      {
+        request,
+        requestId: request.id,
+        approverSlackId: "UAPP",
+        channel: "C1",
+        messageTs: "1.1",
+      },
+      fakeSlackClient(undefined).slack,
+      {
+        store: approveStore,
+        accessAdapterFor: async (role) => fakeAdapter(role, [], calls),
+        createExpirySchedule: (async () => "s") as never,
+      },
+    );
+    assert.equal(approveResponse.statusCode, 200);
+    const [[, grant]] = approveNamed("putGrant") as [string, GrantRecord][];
+    assert.equal("requesterIdentityStoreId" in grant, false);
+    assert.ok(calls.includes("grant:users/staff@goodparty.org"));
+
+    const revoked = await handleRevoke(
+      { action: "revoke", requestId: request.id, rawPath: "" },
+      fakeSlackClient(undefined).slack,
+      {
+        store: {
+          getGrant: async () => ({ ...grant, state: "granted", membershipId: "users/staff@goodparty.org" }),
+          getRequest: async () => request,
+          claimRevokePost: async () => true,
+          releaseRevokePost: async () => undefined,
+          setGrantState: async () => true,
+          setRequestState: async () => true,
+          releaseActiveGrant: async (principal: string, role?: string) => {
+            calls.push(`release:${role}:${principal}`);
+          },
+        } as never,
+        deleteExpirySchedule: (async () => undefined) as never,
+        databricksAdapterFor: async (role) => fakeAdapter(role, [], calls),
+      },
+    );
+    assert.equal(revoked.statusCode, 200);
+    assert.ok(calls.includes("revoke:pii_viewer:users/staff@goodparty.org"));
+    assert.ok(calls.includes("release:databricks:pii_viewer:users/staff@goodparty.org"));
   });
 });

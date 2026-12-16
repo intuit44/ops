@@ -33,8 +33,8 @@ const GROUP_ARN =
   "arn:aws:identitystore:::group/88c1b330-a001-707a-06ca-94e289013bf5";
 
 // The `Engineers` group id, mirrored from
-// `deploy-infrastructure/sheriff/config.ts`. The requester gate checks
-// membership in this group, so `IsMemberInGroups` names it. A literal for the
+// `deploy-infrastructure/sheriff/config.ts`. The `aws:admin` requester gate
+// checks membership in this group, so `IsMemberInGroups` names it. A literal for the
 // same reason as the `Admins` id above: it is a stable Identity Center id and
 // there is no Pulumi resource to reference.
 const ENGINEERS_GROUP_ARN =
@@ -50,7 +50,8 @@ const APPROVERS_GROUP_ARN =
 
 // The `Data Engineers` group id, mirrored from
 // `deploy-infrastructure/sheriff/config.ts`. It approves the Databricks roles,
-// checked live on every click, so `IsMemberInGroups` names it. Same literal
+// checked live on every click, and gates `transformer` and `admin` requests,
+// so `IsMemberInGroups` names it. Same literal
 // reason as above.
 const DATA_ENGINEERS_GROUP_ARN =
   "arn:aws:identitystore:::group/88914300-a061-70e5-aa91-132b0baa47f5";
@@ -94,8 +95,9 @@ export const sheriffGrantTrust = {
 //
 // `identitystore:GetUserId` resolves the requester from their Slack email
 // (open question 3, settled by the engineer in favour of email mapping), and
-// `identitystore:IsMemberInGroups` is the membership gates: `Engineers` at
-// request time, and `Approvers` or `Data Engineers` at decision time. Both were absent in step 3,
+// `identitystore:IsMemberInGroups` is the membership gates: `Engineers` or
+// `Data Engineers` at request time, and `Approvers` or `Data Engineers` at
+// decision time. Both were absent in step 3,
 // when the requester mapping was a maintained table, the approver set was a
 // hard-coded Slack id list and the tool did no directory read at all; the
 // policy is no longer "unchanged from step 2".
@@ -141,8 +143,9 @@ export const sheriffGrantPolicy: PolicyDocument = {
       Effect: "Allow",
       // IsMemberInGroups supports Group, GroupMembership, Identitystore and
       // User. The three group ARNs are the only groups ever queried:
-      // `Engineers` for the requester gate, and `Approvers` and
-      // `Data Engineers` for the decision-time gates.
+      // `Engineers` for the AWS requester gate, and `Approvers` and
+      // `Data Engineers` for the decision-time gates and the Databricks
+      // `transformer` and `admin` requester gates.
       // Nothing wider is added: no other group, no `*`.
       Action: ["identitystore:IsMemberInGroups"],
       Resource: [

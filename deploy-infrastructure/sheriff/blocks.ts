@@ -100,7 +100,7 @@ export const buildRequestModal = (): Block => ({
         action_id: "ticket",
         placeholder: {
           type: "plain_text",
-          text: "https://github.com/thegoodparty/ops/issues/...",
+          text: "ClickUp link or ticket URL",
         },
       },
     },
@@ -139,6 +139,9 @@ export const grantSummary = (role: RoleConfig): string =>
 const databricksGrantContext = (grant: GrantRecord, role: RoleConfig) =>
   `:white_check_mark: Access granted: Assume on the Databricks \`${role.group}\` role until ${grant.expiresAt}.\n` +
   `Pick \`${role.group}\` in the role switcher at ${DATABRICKS_WORKSPACE_HOST}, or run \`databricks auth login --profile ${role.group}\` and choose the role. Keep it off your default profile, so an agent started without a profile stays analyst.\n` +
+  (role.group === "pii_viewer"
+    ? "Anything you create while switched in (notebooks with output, saved queries, jobs, tables) belongs to `pii_viewer`, and others who switch in can open it.\n"
+    : "") +
   `The grant window is ${minutes(grant.durationSeconds)} minutes. A token minted before it ends keeps the role until the token expires (up to ${minutes(
     DATABRICKS_TOKEN_LIFETIME_SECONDS,
   )} minutes more).`;
@@ -249,7 +252,10 @@ export const buildDecisionOutcomeText = (
     const role = roleConfigOf(grant);
     return `:white_check_mark: <@${decidedBy}> approved <@${request.requesterSlackId}>'s break-glass request. Assume on the Databricks \`${role.group}\` role is granted until ${grant.expiresAt}. Pick it in the workspace role switcher; a token minted before then can keep it up to ${minutes(
       DATABRICKS_TOKEN_LIFETIME_SECONDS,
-    )} minutes longer.`;
+    )} minutes longer.` +
+      (role.group === "pii_viewer"
+        ? " Anything you create while switched in (notebooks with output, saved queries, jobs, tables) belongs to `pii_viewer`, and others who switch in can open it."
+        : "");
   }
   if (grant && grant.state === "granted") {
     return `:white_check_mark: <@${decidedBy}> approved <@${request.requesterSlackId}>'s break-glass request. *AdministratorAccess* is granted until ${grant.expiresAt}. Sign out and back in at ${SSO_PORTAL_URL} to see the role; an already-open session can keep it up to ${minutes(

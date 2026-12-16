@@ -18,10 +18,10 @@
  * function (`InvocationType: "Event"`):
  *
  *   POST /breakglass     the slash command; opens the modal.
- *   POST /interactivity  `view_submission`: resolve the requester, gate on
- *                        `Engineers` (and, for a Databricks role, find the
- *                        Databricks user), write the request, then async-post
- *                        the approval message and return `clear`.
+ *   POST /interactivity  `view_submission`: resolve the requester against the
+ *                        role's requester gate (and, for a Databricks role,
+ *                        find the Databricks user), write the request, then
+ *                        async-post the approval message and return `clear`.
  *                        `block_actions`: resolve the clicker against the
  *                        `Approvers` group, then async-decide.
  *
@@ -75,7 +75,7 @@ import {
   REGION,
   assumeGrantRole,
   deleteAdminsMembership,
-  isEngineersMember,
+  isGroupMember,
   listAdminsMemberships,
   lookupApprover,
   lookupIdentityStoreUserId,
@@ -106,6 +106,7 @@ import {
   reconcileSweep,
   utcDate,
   type Decision,
+  type EligibilityResult,
   type GrantRecord,
   type RequestRecord,
 } from "./policy";
@@ -322,57 +323,93 @@ type RequesterResolution =
   | { ok: false; message: string };
 
 /**
- * Step 4's request-time gate for `aws:admin`: the requester's Slack email
- * resolves to an Identity Store user, and that user must be in `Engineers`.
- * Each miss gets its own actionable message, and the engineer wants this
- * feedback inline, so it stays on the synchronous path even though it is the
- * slow part. The Identity Store calls go through the `sheriff-grant` role; the
- * Lambda's own role holds no `identitystore` action.
+ * Step 4's request-time gate. Each miss gets its own actionable message, and
+ * the engineer wants this feedback inline, so it stays on the synchronous path
+ * even though it is the slow part. The Identity Store calls go through the
+ * `sheriff-grant` role; the Lambda's own role holds no `identitystore` action.
+ * A `databricks-user` gate never calls Identity Center: its requester only
+ * needs a Slack email here, and the Databricks lookup decides the rest.
  */
-const resolveAwsRequester = async (
+const evaluateRequesterGate = async (
+  role: RoleConfig,
   slackEmail: string | undefined,
-  deps?: Partial<HandlerDeps>,
-): Promise<RequesterResolution> => {
+  deps: Partial<HandlerDeps>,
+): Promise<EligibilityResult> => {
+  if (role.requester.kind !== "group") {
+    return evaluateEligibility({ role, slackEmail });
+  }
   const d = resolveDeps(deps);
   let identityStoreUserId: string | undefined;
-  let engineersMember: boolean | undefined;
+  let groupMember: boolean | undefined;
   if (slackEmail) {
     const client = await d.assumeGrantRole();
     identityStoreUserId =
       (await d.lookupIdentityStoreUserId(client, slackEmail)) ?? undefined;
     if (identityStoreUserId) {
-      engineersMember = await d.isEngineersMember(client, identityStoreUserId);
+      groupMember = await d.isGroupMember(
+        client,
+        identityStoreUserId,
+        role.requester.group.id,
+      );
     }
   }
-  const eligibility = evaluateEligibility({
+  return evaluateEligibility({
+    role,
     slackEmail,
     identityStoreUserId,
-    isEngineersMember: engineersMember,
+    isGroupMember: groupMember,
   });
-  return eligibility.ok
-    ? {
-        ok: true,
-        email: eligibility.email,
-        principal: eligibility.identityStoreUserId,
-      }
-    : {
-        ok: false,
-        message: eligibilityErrorMessage(eligibility.failure, eligibility.email),
-      };
 };
 
 /**
- * The gate for a Databricks role: the same `Engineers` check as AWS, then the
- * Slack email must also be a Databricks user, whose principal the grant lands
- * on.
+ * Step 4's request-time gate for `aws:admin`: the requester's Slack email
+ * resolves to an Identity Store user in the role's requester group.
  */
-const resolveDatabricksRequester = async (
+const resolveAwsRequester = async (
+  role: RoleConfig,
   slackEmail: string | undefined,
   deps?: Partial<HandlerDeps>,
 ): Promise<RequesterResolution> => {
+  const eligibility = await evaluateRequesterGate(role, slackEmail, deps ?? {});
+  if (!eligibility.ok) {
+    return {
+      ok: false,
+      message: eligibilityErrorMessage(
+        eligibility.failure,
+        role,
+        eligibility.email,
+      ),
+    };
+  }
+  return {
+    ok: true,
+    email: eligibility.email,
+    principal: eligibility.identityStoreUserId!,
+  };
+};
+
+/**
+ * The gate for a Databricks role: its requester gate (the group gate for
+ * `transformer` and `admin`, none for `pii_viewer`), then the Slack email must
+ * be a Databricks user, whose principal the grant lands on.
+ */
+const resolveDatabricksRequester = async (
+  role: RoleConfig,
+  slackEmail: string | undefined,
+  deps?: Partial<HandlerDeps>,
+): Promise<RequesterResolution> => {
+  const eligibility = await evaluateRequesterGate(role, slackEmail, deps ?? {});
+  if (!eligibility.ok) {
+    return {
+      ok: false,
+      message: eligibilityErrorMessage(
+        eligibility.failure,
+        role,
+        eligibility.email,
+      ),
+    };
+  }
   const d = resolveDeps(deps);
-  const aws = await resolveAwsRequester(slackEmail, d);
-  if (!aws.ok) return aws;
   const client = await d.loadDatabricksClient();
   if (!client) {
     return {
@@ -381,14 +418,25 @@ const resolveDatabricksRequester = async (
         "Databricks roles are not set up yet: the sheriff-databricks credentials are missing from the sheriff secret.",
     };
   }
-  const principal = await d.findDatabricksPrincipal(client, aws.email);
+  const principal = await d.findDatabricksPrincipal(client, eligibility.email);
   if (!principal) {
     return {
       ok: false,
-      message: `No Databricks user matches ${aws.email}. Ask a data engineer to check your Databricks account.`,
+      message: eligibilityErrorMessage(
+        "no-databricks-user",
+        role,
+        eligibility.email,
+      ),
     };
   }
-  return { ...aws, principal, identityStoreUserId: aws.principal };
+  return {
+    ok: true,
+    email: eligibility.email,
+    principal,
+    ...(eligibility.identityStoreUserId
+      ? { identityStoreUserId: eligibility.identityStoreUserId }
+      : {}),
+  };
 };
 
 /**
@@ -418,7 +466,7 @@ export type HandlerDeps = {
   store: typeof defaultStore;
   assumeGrantRole: typeof assumeGrantRole;
   lookupIdentityStoreUserId: typeof lookupIdentityStoreUserId;
-  isEngineersMember: typeof isEngineersMember;
+  isGroupMember: typeof isGroupMember;
   lookupApprover: typeof lookupApprover;
   loadDatabricksClient: typeof loadDatabricksClient;
   findDatabricksPrincipal: typeof findDatabricksPrincipal;
@@ -431,7 +479,7 @@ const resolveDeps = (deps?: Partial<HandlerDeps>): HandlerDeps => ({
   store: defaultStore,
   assumeGrantRole,
   lookupIdentityStoreUserId,
-  isEngineersMember,
+  isGroupMember,
   lookupApprover,
   loadDatabricksClient,
   findDatabricksPrincipal,
@@ -476,8 +524,8 @@ export const handleViewSubmission = async (
 
   const resolved =
     role.system === "databricks"
-      ? await resolveDatabricksRequester(slackEmail, d)
-      : await resolveAwsRequester(slackEmail, d);
+      ? await resolveDatabricksRequester(role, slackEmail, d)
+      : await resolveAwsRequester(role, slackEmail, d);
   if (!resolved.ok) return submissionError(resolved.message);
   const eligibility = resolved;
 
@@ -502,7 +550,9 @@ export const handleViewSubmission = async (
       ? { requesterIdentityStoreId: eligibility.principal }
       : {
           requesterPrincipal: eligibility.principal,
-          requesterIdentityStoreId: eligibility.identityStoreUserId,
+          ...(eligibility.identityStoreUserId
+            ? { requesterIdentityStoreId: eligibility.identityStoreUserId }
+            : {}),
         }),
     requesterEmail: eligibility.email,
     reason: reason!,
@@ -878,9 +928,9 @@ export const handleBlockActions = async (
     return OK;
   }
 
-  // The decision-time approver gate, resolved live from the `Approvers`
-  // Identity Center group on every click, the same way the requester is
-  // resolved from `Engineers` at submission. No mirrored list, so a removal
+  // The decision-time approver gate, resolved live from the role's approver
+  // Identity Center group on every click, the same way a group-gated requester
+  // is resolved at submission. No mirrored list, so a removal
   // takes effect on the next click. Fail closed: if Identity Store cannot
   // answer, the click is refused with an explicit message and nothing is
   // decided or granted.
