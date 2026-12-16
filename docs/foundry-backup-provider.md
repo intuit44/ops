@@ -21,6 +21,21 @@
 > 1 below, §2, §5.2's headline, §11's budgeting paragraph and step 5's
 > "unreachable" premise record the amendment; the step list and its acceptance
 > criteria are not rewritten.
+>
+> **Amended 2026-12-16:** a second specialised decisions deployment joins
+> `decision-1-1`: **GPT-6 Luna (`gpt-6-luna`, version `2026-09-22`, format
+> `OpenAI`)**, the only model Microsoft's Decisions API supports, added to
+> `FOUNDRY_DEPLOYMENTS` as `gpt-6-luna`, served on the same gateway
+> `/v1/decisions` route → Azure's `/openai/v1/decisions`. **It is gated behind
+> `azure-native:createGpt6Luna`, default false**, because its per-model quota in
+> `WorkBench` is **unconfirmed** (§3.2b/§5.4) and the deployment apply is
+> refused without it (a portal/support-plane act, not a Pulumi one): merging the
+> entry must not attempt the create and leave `main` red. The gateway's
+> `config.json`, `vk-mint-template.json` (`allowed_models`) and the runbook
+> smoke test follow in a separate PR — grant-then-consumer — once the quota
+> allocation exists and the deployment has been read back with
+> `az cognitiveservices account deployment show`. Budget unchanged:
+> `$100/month` per managed key when the consumer PR lands.
 
 > Written 2026-11-30, revised 2026-12-02 (three further review points: the
 > subscription boundary, the project name, and budgeting), and again 2026-12-04
@@ -615,6 +630,25 @@ nothing else in §5.2. At the measured ~220 tokens/second peak, 250,000 TPM is
 about 19x headroom. `deploy-azure/foundry.ts` carries the reasoning where the
 number is read.
 
+**Amended 2026-12-16: quota for the second decisions deployment is
+unconfirmed, and the deployment is gated behind `azure-native:createGpt6Luna`
+(default false).** `gpt-6-luna` is a different model and version (`2026-09-22`)
+from `Microsoft-Decision-1.1`, so it draws on its own per-model, per-version
+`GlobalStandard` pool (§3.2b's rule above: the pool is per model and version,
+shared across regions). Nothing in this repository or in a control-plane read
+records an allocation for `gpt-6-luna` in `WorkBench`; per-model quota is a
+**portal / support-plane** act (the quota blade or a support request), not a
+Pulumi resource. **The deployment apply will be refused** (`InsufficientQuota`)
+until the allocation exists. `createGpt6Luna` therefore defaults to false in
+`deploy-azure/foundry.ts`, and `AZURE_CREATE_GPT6_LUNA` is not set to `"1"` in
+`deploy-azure.yml`: a merge of this entry leaves `main` green and the deployment
+absent. The constant `DEPLOYMENT_CAPACITY_TPM_THOUSANDS = 250` is the same
+250,000 TPM request this stack asks for every deployment; whether `gpt-6-luna`'s
+pool covers it is **portal** / unconfirmed. This is the same state `gpt-6.2-sol`
+was in before 2026-12-09 (see §10 item 7). Turning the gate on is a reviewed
+commit once the allocation exists, followed by the consumer PR (gateway
+`config.json`, template and runbook) after the deployment is read back.
+
 **The alternative, and why it is second.** A resource group in an existing
 subscription is one afternoon instead of one procurement cycle, and RBAC scopes
 identically (a resource group is a valid assignment scope for everything used
@@ -1176,11 +1210,14 @@ version column is the catalogue's, not an inference.
 | amazon.ergo-1.0 | — | **gap** | A first-party Amazon model; the Foundry catalogue sells no Amazon models. Added 2026-12-04: Ergo replaced GLM 5.3 on the Bedrock allowlist on 2026-12-01, and the first review of step 4 found the list still naming the retired class |
 | glm-5.3 | — | **gap** | Retired on the Bedrock side, so no longer a served class at all. There is no Z.ai/GLM collection on the sold-by-Azure catalogue either; that remains §6's decision for a partner model nobody serves |
 | Microsoft-Decision-1.1 | `Microsoft-Decision-1.1` (version `1`) | **specialised** | Not one of the nine chat classes: a decision model on the System One shape, served on `/v1/decisions` → Azure `/providers/microsoft/v1/systemone`. GA, sold by Azure, 32K input, text and image, billed per input token. **Deployed 2026-12-15** as `decision-1-1` (Azure rejects `Microsoft` as a reserved word in a deployment name) in place of `gpt-6.2-sol`; `covers: null` in `FOUNDRY_DEPLOYMENTS` (§5.5) |
+| gpt-6-luna (Decisions) | `gpt-6-luna` (version `2026-09-22`, format `OpenAI`) | **specialised** | Not one of the nine chat classes: the only model Microsoft's Decisions API supports (`learn.microsoft.com/azure/foundry/openai/how-to/decisions`, read 2026-12-16), served by Bifrost on `/v1/decisions` → Azure's `/openai/v1/decisions` (OpenAI's decisions wire shape, `core/providers/azure/azure.go:785-845` at the pinned tag). GA (2026-09-22), sold by Azure, 1,050,000 context (`922,000` input + `128,000` output), text and image; the deployment name is the model name (`gpt-6-luna`), and the request's `model` is the deployment name. Region availability: the Global Standard table lists `westus3` ✅ and `eastus`/`eastus2` ✅; the Decisions API page notes East US 2 is excluded from the *rollout of the API*, so `westus3` (the stack's region) is the deployment region in use. **Added to `FOUNDRY_DEPLOYMENTS` 2026-12-16** as `gpt-6-luna`, **gated behind `createGpt6Luna` (default false)** because per-model quota **unconfirmed** (see §3.2b/§5.4 and §10 item 7); the gateway config follows once the deployment exists |
 
 **Amended 2026-12-15: the deployment changed.** The headline below described the
-original one-model fallback; the deployed model is now the specialised
-`Microsoft-Decision-1.1` above, and `gpt-6.2-sol` is pending again. The
-mapping's verdicts for the nine chat classes are unchanged.
+original one-model fallback; the deployed model is `Microsoft-Decision-1.1`
+(deployed as `decision-1-1`), and `gpt-6-luna` was added to the mapping on
+2026-12-16 as a gated entry (gate off until its quota is confirmed), while
+`gpt-6.2-sol` is pending again. The mapping's verdicts for the nine chat classes
+are unchanged.
 
 **Headline: 3 covered, 1 narrowed, 1 unverified, 4 gaps, of nine served
 classes — five mapped deployments in total, which is the figure §8's byte
@@ -1197,9 +1234,9 @@ until it is confirmed, the fleet's own default.**
 **A deployment's wire name is not globally unique on this gateway, and the
 prefix is the caller's job — established 2026-12-10, on the first deployment.**
 [`utils/foundry-models.ts`](../utils/foundry-models.ts)'s `deployment` field is
-the id `config.json` routes to, and the one deployment that exists,
-`gpt-6.2-sol`, sits beside a Bedrock class with a similar name: `config.json`
-lists `gpt-6.2-sol` under `azure` and `global.openai.gpt-6.2-sol` under
+the id `config.json` routes to, and the deployment that existed on 2026-12-10,
+`gpt-6.2-sol`, sat beside a Bedrock class with a similar name: `config.json`
+listed `gpt-6.2-sol` under `azure` and `global.openai.gpt-6.2-sol` under
 `bedrock`. Those are different strings, so a request naming the bare deployment
 is not a name the router can settle on a provider from, and the gateway refuses
 it **after** governance has allowed it:
@@ -1245,7 +1282,10 @@ expect its clients to name `azure/grok-4.7` rather than the bare deployment, and
 its smoke test should be written with the prefix rather than discovered without
 it. The check that settles a row is `config.json`: where a Foundry deployment
 name and a Bedrock class both appear, the bare name is not addressable and the
-prefix is required.
+prefix is required. **`gpt-6-luna` will not be such a collision** (the Bedrock
+key lists `global.*` profiles and no `gpt-6-luna`), so when the consumer PR adds
+it to `config.json` the bare name would have one provider; the smoke test still
+uses the `azure/` prefix by the same convention the others follow.
 
 ### 5.3 "Equivalent" means nearby capability, not the same weights
 
@@ -1309,6 +1349,19 @@ degrades rather than substitutes:
   Until then `utils/foundry-models.ts` keeps it out of `FOUNDRY_DEPLOYMENTS`, for
   the original reason: a deployment that cannot be created is not a way to answer
   the question.
+- **gpt-6-luna (Decisions, 2026-12-16):** in `FOUNDRY_DEPLOYMENTS` as a
+  specialised, **gated** entry (`covers: null`, `gate: createGpt6Luna`, default
+  false), deployed as `gpt-6-luna`, format `OpenAI`, version `2026-09-22`. It is
+  **not** a pending chat class: it is the one model Microsoft's Decisions API
+  supports and it is added for `/v1/decisions`. Its **per-model quota is
+  unconfirmed** (§3.2b), so `createDeployments` alone would refuse the apply
+  until the allocation exists in `WorkBench` — the portal/support-plane act, not
+  a Pulumi one — and the gate keeps the merge green instead. Region: `westus3`
+  (the stack's region) is listed for `gpt-6-luna` in the Global Standard
+  availability table; the Decisions API documentation excludes East US 2 from
+  the API rollout and does not mention `westus3` as excluded. **Not yet served
+  on the gateway:** `config.json` and `vk-mint-template.json` follow in their
+  own PR after the gate is turned on and the deployment is read back.
 
 ### 5.5 Where the list lives, and why it is a module
 
@@ -1401,9 +1454,21 @@ became the deployed entry:** the `Microsoft-Decision-1.1` model replaced
 `gpt-6.2-sol` as the one deployment, under the Azure resource name `decision-1-1`
 (Azure rejects `Microsoft` as a reserved word), with `covers: null`, `verdict:
 "specialised"` and `format: "Microsoft"` (Azure rejects a Decision deployment
-statically declared as `OpenAI`). The
-client-side caveat is now live rather than hypothetical: a request to the
-deployment must use the decisions API (`/v1/decisions`), not chat completions.
+statically declared as `OpenAI`). **On 2026-12-16 a second specialised entry
+joined it:** `gpt-6-luna` (version `2026-09-22`, format `OpenAI`), deployed as
+`gpt-6-luna`, with `covers: null`, `verdict: "specialised"` and a
+`gate: createGpt6Luna` (default false) so the entry can merge before its
+unconfirmed quota does. It is the only model Microsoft's Decisions API supports
+and Bifrost routes an OpenAI decisions deployment to Azure's
+`/openai/v1/decisions` (same gateway `/v1/decisions` route). The two deployments
+answer **different wire shapes**: `decision-1-1` takes the System One shape
+(`/providers/microsoft/v1/systemone`) and `gpt-6-luna` takes OpenAI's decisions
+shape (`/openai/v1/decisions`); the gateway's `/v1/decisions` normalizes both.
+**The gateway's `config.json` and `vk-mint-template.json` are not changed in the
+same PR** (grant-then-consumer: the deployment must exist and be read back
+first). The client-side caveat is live for `decision-1-1` and will be for
+`gpt-6-luna` once served: a request to either deployment must use the decisions
+API (`/v1/decisions`), not chat completions.
 
 ## 6. Marketplace: the precedent we already have, and the difference that matters
 
@@ -2704,6 +2769,12 @@ counted bytes):
 | + the same with **five** deployments (§5.2's mapped list) | 4,178 | **−82** |
 | + Azure block with an API key instead of the triplet, one deployment | 3,933 | 163 |
 
+**Superseded for the current state:** the parameter is on the Advanced tier
+since step 1, and the file is 4,794 bytes on 2026-12-16 (3,398 bytes of headroom
+under 8 KiB) with one deployment (`decision-1-1`) in the Azure key; `gpt-6-luna`
+is a gated entry and its gateway config lands in a separate PR. The table above
+is the measurement that drove step 1; it is kept as the reason the tier changed.
+
 So "fit by a hair" is available only for a *single* deployment. The model set
 this plan proposes does not fit at all, and a fallback with one model is not a
 fallback — §5.4 already says the classes that matter most have no Azure
@@ -2714,7 +2785,7 @@ destination, so a one-deployment Azure entry buys almost nothing.
 | Blob | Where | Size / limit | Shares the problem? |
 |---|---|---|---|
 | `/bifrost/config` | `ecs.ts:756`, standard tier | 3,604 / 4,096 | **Yes** — this is the one |
-| `/bifrost/vk-mint-template` | [`governance-parameters.ts:60`](../deploy-workbench/governance-parameters.ts) | 1,023 on disk, **765 published**, / 4,096 | **No, but not for the obvious reason.** It is published *minified and comment-stripped* by `parameterValue` (`:103-125`), so the number that matters is 765. The azure entry landed 2026-12-15 and pushed it from 628 to 765. Nowhere near |
+| `/bifrost/vk-mint-template` | [`governance-parameters.ts:60`](../deploy-workbench/governance-parameters.ts) | 1,023 on disk, **765 published**, / 4,096 | **No, but not for the obvious reason.** It is published *minified and comment-stripped* by `parameterValue` (`:103-125`), so the number that matters is 765. The azure entry landed 2026-12-15 and pushed it from 628 to 765. (`gpt-6-luna` is gated and its template entry lands with the consumer PR, which will push this further; still nowhere near the ceiling.) |
 | `/bifrost/governance-overrides` | `governance-parameters.ts:63-64` | 3,620 on disk, **2 bytes published** (only a `$comment`), / 4,096 | **No.** The published form of the empty document is `{}`; the 3,620 bytes are the explanatory comment, stripped at publish (`:88-111`). Real pressure here is per-person overrides, which is a separate budget with its own working figure of 3 KiB (`governance-parameters.test.ts:706-716`) |
 | `pulumi-state-config-passphrase`, `/group-sync/pairs` | `deploy-workbench/deploy.sh:100`, `deploy-infrastructure/group-sync-lambda.ts:227` | tiny | No |
 
@@ -2946,6 +3017,9 @@ workflows" — and the consumer lands once it is applied.
    resource exists.
 
 **Phase 2 — the account, one deployment, and the policy that bounds them.**
+*(Superseded in part: the stack lists two specialised decisions entries in
+`FOUNDRY_DEPLOYMENTS`, `decision-1-1` and the gated `gpt-6-luna`; the step's
+text below is the plan as written.)*
 
 4. **`utils/foundry-models.ts` + the encapsulation.** The model module with one
    entry (the `covered` class that is most certainly deployable — `gpt-6.2-sol`),
@@ -3625,7 +3699,7 @@ without it; tier 2 is what makes it usable; tier 3 is genuinely optional.
 | 5 | **The runtime app registration** with a client secret, and `Foundry User` on the account. **Split on 2026-12-10:** the registration, its service principal and the grant are **satisfied by step 4c** (they are stack resources now); what remains in this row is the **client secret**, which the engineer mints on that app and writes by hand (§7.2, §7.3) | **Satisfied for the identity by step 4c**; the secret is **blocking** | Step 4c for the identity, step 6 for the secret. Step 4 still cannot assert the positive path, which needs a credential rather than an identity |
 | 5a | **The deploy SP's two grants**: the `Role Based Access Control Administrator` condition widened to admit `Foundry User`, and Microsoft Graph `Application.ReadWrite.OwnedBy` admin-consented on the deploy app registration. **Satisfied 2026-12-10; the item is kept as the decision of record rather than deleted.** The widening was taken — both role definitions, `ServicePrincipal` recipients — and the permission was consented. What was **not** taken is the `PrincipalId` re-run that would have pinned the recipients, and that is now a **deliberate deferral, decided 2026-12-10, not an outstanding item**: the deploy SP can grant `Foundry Owner` or `Foundry User` at `rg-foundry` to any service principal in the tenant, which with the Graph permission means it can create such a principal, grant it, and leave both behind a reverted commit. **The compensating control is an Activity Log alert on `roleAssignments/write` at `rg-foundry`, declared in `deploy-azure/alerts.ts` as of 2026-12-11** — the decision relies on that alert, and §5.0 records which parts of it are observed and which are not | **Satisfied, nothing blocking** | Nothing. Neither the apply nor any later step waits on it; §5.0 carries the accepted residual |
 | 6 | **The deployment names** confirmed against the portal, because they are wire ids in `config.json` | **Blocking** | Step 5 |
-| 7 | **Quota** for those deployments on Global Standard. **Satisfied 2026-12-09 for `gpt-6.2-sol`:** Tier 1, 250,000 TPM, allocated 2026-12-07 (§3.2b). Per-model allocation for the other §5.2 classes is **unconfirmed** — §5.4's catalogue sweep has not been run | **Satisfied for step 4's deployment**; unconfirmed for the rest | Nothing for step 4's deployment or step 6's smoke call; phase 3's promotions still need their own per-model check |
+| 7 | **Quota** for those deployments on Global Standard. **Satisfied 2026-12-09 for `gpt-6.2-sol`:** Tier 1, 250,000 TPM, allocated 2026-12-07 (§3.2b). Per-model allocation for the other §5.2 classes is **unconfirmed** — §5.4's catalogue sweep has not been run. **Unconfirmed for `gpt-6-luna` (added 2026-12-16, gated):** per model and version, so it is its own pool; the deployment apply is refused without it and it is a portal/support-plane act, not Pulumi — which is why `createGpt6Luna` defaults false and the gateway config waits for the deployment | **Satisfied for step 4's deployment**; unconfirmed for the rest, including `gpt-6-luna` | Nothing for step 4's deployment or step 6's smoke call; phase 3's promotions still need their own per-model check; turning on `createGpt6Luna` waits on the `gpt-6-luna` allocation |
 
 **Item 5a carries a deferral, and it is a decision of record rather than an
 outstanding task — recorded 2026-12-10.** The item above is the two grants the
@@ -3825,6 +3899,27 @@ accounting use, so the $100 cap has a rate to apply; it has not yet been
 confirmed by a live `/v1/decisions` call through the gateway (see
 `docs/runbooks.md`).
 
+**The `gpt-6-luna` price row was measured on 2026-12-16, and no metadata
+override will be needed when it is served.** The same datasheet carries
+`azure/gpt-6-luna` and `azure/gpt-6-luna-2026-09-22` as **chat** rows
+(`mode: "chat"`, `supports_decisions: true`, `max_input_tokens` 922,000,
+`max_output_tokens` 128,000, `input_cost_per_token` 1e-7 = $0.10 per 1M,
+`input_cost_per_token_above_272k_tokens` 2e-7 = $0.20 per 1M,
+`output_cost_per_token` 5e-7 = $0.50 per 1M, plus Azure's regional uplifts),
+and no `azure` row filed under `decisions`. Bifrost's decision lookup tries the
+`decisions` mode and then retries the `chat` mode
+(`chatResponsesFallbackMode` in `framework/modelcatalog/datasheet/types.go`), so
+a decision call is priced from that chat row once the model is served. The
+measured Azure retail prices for westus3 (the stack's region) agree:
+`6-luna ShortCo Inp Std Gl` $0.10 per 1M and `LongCo Inp Std Gl` $0.20 per 1M —
+the same two tiers the chat row carries — and the Decisions API example reports
+`output_tokens: 0`. `model-metadata-overrides.json` therefore needs no
+`azure/gpt-6-luna` entry when the consumer PR lands: a `decisions`-mode custom
+row would take precedence over the chat fallback and would lose the >272k tier,
+because the override field list is closed and has no above-272k field. That
+rate is **not** confirmed by a live `/v1/decisions` call through the gateway
+(see `docs/runbooks.md`).
+
 The other side of the same trade is that the **cost column is still a
 prerequisite for the fallback being usable in a budget sense**, independent of
 Azure Budgets: step 6's acceptance requires `usage-export`'s `cost` to be non-zero
@@ -3880,8 +3975,10 @@ not settle them: whether `DeepSeek-V4.1-Flash` can be deployed and where,
 things have since been read from the subscription rather than from the docs — its
 quota tier, and the allocation for `gpt-6.2-sol` (§3.2b) — and those are the
 narrow facts this plan now rests on rather than the whole of them. The first step
-that touches Azure is step 4, and it deliberately creates one deployment so that
-a wrong assumption costs one deployment rather than five.
+that touches Azure is step 4, which deliberately created one deployment so that
+a wrong assumption costs one deployment rather than five; a second specialised
+decisions entry (`gpt-6-luna`) was added on 2026-12-16, gated behind
+`createGpt6Luna` (default false) because its quota is unconfirmed (§3.2b).
 
 **One correction to the earlier research, recorded rather than smoothed.** The
 design research described this as *the first long-lived third-party secret in a
