@@ -80,18 +80,6 @@ export PULUMI_CONFIG_PASSPHRASE
     pulumi config set azure-native:createDeployments false
   fi
 
-  # Whether the gated `gpt-6-luna` deployment is created. Separate from the flag
-  # above because its per-model quota in `WorkBench` is unconfirmed (§3.2b of
-  # docs/foundry-backup-provider.md): the apply is refused without it, and this
-  # workflow applies on every push to `main`, so the flag defaults false and is
-  # turned on in a reviewed commit alongside `AZURE_CREATE_GPT6_LUNA: "1"` once
-  # the allocation exists.
-  if [ "$AZURE_CREATE_GPT6_LUNA" = "1" ]; then
-    pulumi config set azure-native:createGpt6Luna true
-  else
-    pulumi config set azure-native:createGpt6Luna false
-  fi
-
   # Configuration, not a resource: both are recorded on the account step 4
   # creates, and a wrong one is a recreate rather than a rename.
   pulumi config set azure-native:location "${AZURE_LOCATION:-westus3}"

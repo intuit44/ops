@@ -45,7 +45,9 @@ Success, in the order it should be proven:
    gateway and attributable, because each key belongs to a person. **The caps
    are per provider**: a per-person Bedrock budget of $1500 per calendar month,
    an Azure budget of $100 per calendar month (added 2026-12-15 with the
-   decision-1-1 deployment, serving the Microsoft-Decision-1.1 model), and no budget at all on Fireworks, so
+   decision-1-1 deployment, serving the Microsoft-Decision-1.1 model; the
+   gpt-6-luna decisions deployment followed on 2026-12-16 with the budget
+   unchanged), and no budget at all on Fireworks, so
    DeepSeek is uncapped. Those lines live in
    `deploy-workbench/bifrost/vk-mint-template.json` and the reconciler
    converges every key to them
@@ -1289,8 +1291,10 @@ knows itself, from a committed file, and retires them when upstream carries them
   has no row for this model), a `reason` for the reviewer, and a `pricing_patch`
   of the fields asserted: `context_length`, `max_input_tokens`,
   `max_output_tokens` and the cost fields. Empty is where the deployment wants
-  to be; the state today is one entry, for a model the datasheet does not carry
-  yet (`docs/bifrost-fireworks-model-metadata.md`, last section).
+  to be; the state today is one entry, for the Fireworks 1214 model the datasheet
+  does not carry yet (`docs/bifrost-fireworks-model-metadata.md`, last section).
+  `azure/gpt-6-luna`, added 2026-12-16, carries a `chat` datasheet row and a
+  decision lookup retries that row, so it needs no override.
 - **When it is applied.** On every deploy-workbench convergence and on every
   five-minute janitor tick, by `deploy-workbench/bifrost/model-metadata.ts`
   over the datasheet override routes below. A deploy is the moment a model enters

@@ -28,15 +28,17 @@
  * version `2026-09-22`), the only model Microsoft's Decisions API supports and
  * an Azure OpenAI model. Both entries carry `covers: null` because they answer
  * Bifrost's decision request type rather than standing in for one of the nine
- * served chat classes. `gpt-6-luna` is **gated** (`gate: GPT6_LUNA_DEPLOYMENT_GATE_KEY`):
- * its per-model quota in `WorkBench` is unconfirmed (§3.2b / §10 item 7), so
- * `createGpt6Luna` defaults to false and a merge does not attempt a create that
- * would leave `main` red. The gateway's `config.json` and `vk-mint-template.json`
- * follow in a separate PR once the deployment exists and has been read back.
- * Each later promotion of a served class is its own PR that moves it from
- * `FOUNDRY_PENDING` into `FOUNDRY_DEPLOYMENTS`, which is why the pending list
- * exists at all: a two-state test would be red on the commit that introduces
- * it.
+ * served chat classes. Each later promotion of a served class is its own PR
+ * that moves it from `FOUNDRY_PENDING` into `FOUNDRY_DEPLOYMENTS`, which is why
+ * the pending list exists at all: a two-state test would be red on the commit
+ * that introduces it.
+ *
+ * Every entry here is ungated: `createDeployments` creates all of them, and
+ * `foundryDeploymentNames()` returns all of them. The quota prerequisite for a
+ * `GlobalStandard` deployment is assumed satisfied for standard-tier models:
+ * the 250,000 TPM allocation for `gpt-6-luna` was confirmed in Foundry on
+ * 2026-12-16 (`docs/foundry-backup-provider.md` §3.2b, §10 item 7), and new
+ * models on standard tier are assumed to have that allocation going forward.
  */
 
 import { WORKBENCH_MODELS } from "./bedrock-models";
@@ -76,28 +78,13 @@ export type FoundryDeployment = {
    * standing in for one of the served chat classes.
    */
   verdict: "covered" | "narrowed" | "specialised";
-  /**
-   * The `azure-native` config key that must also be true for this entry to be
-   * created; absent means `createDeployments` alone decides.
-   *
-   * `gpt-6-luna` carries a gate because its per-model quota in `WorkBench` is
-   * unconfirmed (§3.2b, §10 item 7): the deployment apply is refused without
-   * it. The gate defaults to false so merging this entry cannot turn `main`
-   * red; it is turned on in a reviewed commit once the portal allocation
-   * exists and the deployment has been read back
-   * (`az cognitiveservices account deployment show`).
-   */
-  gate?: string;
+  // There is deliberately no per-deployment gate field: every entry is created
+  // whenever the stack's `createDeployments` flag is on, and the quota for a
+  // standard-tier deployment is assumed available (250,000 TPM `GlobalStandard`;
+  // confirmed for `gpt-6-luna` on 2026-12-16 and assumed for new standard-tier
+  // models going forward).
   note?: string;
 };
-
-/**
- * The `azure-native` config key that gates the `gpt-6-luna` deployment.
- *
- * One constant so the gate on the entry, the program and the tests cannot
- * disagree about the key's spelling.
- */
-export const GPT6_LUNA_DEPLOYMENT_GATE_KEY = "createGpt6Luna";
 
 /** A served class with no Azure-sold destination. Declared, not omitted. */
 export type FoundryGap = { covers: string; why: string };
@@ -123,14 +110,17 @@ export type FoundryPending = {
  * deployed as `gpt-6-luna` with format `OpenAI` and version `2026-09-22`, and
  * routed by Bifrost to Azure's `/openai/v1/decisions`. It is `covers: null` too:
  * it answers the Decisions API rather than any of the served chat classes.
- * It is gated behind `GPT6_LUNA_DEPLOYMENT_GATE_KEY` (default false), so its
- * presence here is a reviewed intent and not an apply on merge.
+ *
+ * Every entry is ungated — `createDeployments` creates all of them, and
+ * `foundryDeploymentNames()` returns all of them; the quota prerequisite is
+ * assumed satisfied for standard-tier deployments (250,000 TPM `GlobalStandard`,
+ * confirmed for `gpt-6-luna` on 2026-12-16 and assumed for new standard-tier
+ * models going forward; `docs/foundry-backup-provider.md` §3.2b, §10 item 7).
  *
  * The deployment name is the wire id. `config.json`'s Azure key carries exactly
- * `foundryDeploymentNames()` — the ungated entries, the ones that exist once
- * `createDeployments` is on — and a test beside the class assertions holds the
- * two together; renaming a deployment is a red suite rather than a gateway
- * listing a deployment that does not exist.
+ * these names, and a test beside the class assertions holds the two together;
+ * renaming a deployment is a red suite rather than a gateway listing a
+ * deployment that does not exist.
  */
 export const FOUNDRY_DEPLOYMENTS: FoundryDeployment[] = [
   {
@@ -157,11 +147,7 @@ export const FOUNDRY_DEPLOYMENTS: FoundryDeployment[] = [
     format: "OpenAI",
     covers: null,
     verdict: "specialised",
-    // Gated: per-model quota in WorkBench is unconfirmed (§3.2b), so the apply
-    // is refused without it. `createGpt6Luna` defaults to false and the
-    // gateway config follows in a separate PR once the deployment exists.
-    gate: GPT6_LUNA_DEPLOYMENT_GATE_KEY,
-    note: "the GPT-6 Luna Decisions deployment (the only model Microsoft's Decisions API supports), added 2026-12-16 and gated behind createGpt6Luna until its per-model quota is confirmed; serves decisions on /openai/v1/decisions (gateway /v1/decisions), not one of the served chat classes",
+    note: "the GPT-6 Luna Decisions deployment (the only model Microsoft's Decisions API supports), deployed as gpt-6-luna on 2026-12-16 with its 250,000 TPM GlobalStandard quota allocation confirmed in Foundry; serves decisions on /openai/v1/decisions (gateway /v1/decisions), not one of the served chat classes",
   },
 ];
 
@@ -252,25 +238,13 @@ export const FOUNDRY_PENDING: FoundryPending[] = [
 /**
  * The deployment names the gateway's Azure key must carry.
  *
- * The ungated entries: the deployments that exist once `createDeployments` is
- * on. `gpt-6-luna` is not here while its gate is off, because the gateway must
- * not list a deployment that does not exist; `foundryGatedDeploymentNames()`
- * is the other half. Ordering follows `FOUNDRY_DEPLOYMENTS` so a diff reads as
- * a list of deployments, not a sort artefact.
+ * Every entry is ungated, so this is the deployment list for the gateway's
+ * Azure key (`config.json`), compared against it by a test rather than kept in
+ * sync by hand. Ordering follows `FOUNDRY_DEPLOYMENTS` so a diff reads as a
+ * list of deployments, not a sort artefact.
  */
 export const foundryDeploymentNames = (): string[] =>
-  FOUNDRY_DEPLOYMENTS.filter(({ gate }) => gate === undefined).map(
-    ({ deployment }) => deployment,
-  );
-
-/**
- * The gated deployment names — entries the apply creates only when their
- * `azure-native` gate key is true.
- */
-export const foundryGatedDeploymentNames = (): string[] =>
-  FOUNDRY_DEPLOYMENTS.filter(({ gate }) => gate !== undefined).map(
-    ({ deployment }) => deployment,
-  );
+  FOUNDRY_DEPLOYMENTS.map(({ deployment }) => deployment);
 
 /**
  * Every class `utils/bedrock-models.ts` serves, which is what the three lists
