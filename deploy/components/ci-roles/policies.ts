@@ -1513,6 +1513,11 @@ export const githubActionsPulumiPlan: PolicyDocument = {
 
 const PREVIEW_ROLES = "arn:aws:iam::333022194791:role/gp-pr-*";
 const PREVIEW_GATEWAYS = "arn:aws:bedrock-agentcore:us-east-1:333022194791:gateway/*";
+// AgentCore creates the Gateway's workload identity when it builds the Gateway.
+const PREVIEW_WORKLOAD_IDENTITIES = [
+  "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default",
+  "arn:aws:bedrock-agentcore:us-east-1:333022194791:workload-identity-directory/default/workload-identity/gp-api-web-answer-pr-*",
+];
 
 // Every resource a preview stack creates carries these, from the stack's
 // `aws:defaultTags` in omni's `infra-cli.ts`. Required on create so a new
@@ -1985,6 +1990,24 @@ export const githubActionsPreviewWebAnswer: PolicyDocument = {
         },
         Null: { "aws:ResourceTag/Environment": "true" },
       },
+    },
+    {
+      // AgentCore creates this identity for the Gateway. The exact identity
+      // name and tags come from AgentCore, so the preview name prefix is the
+      // ceiling.
+      Sid: "PreviewWebAnswerWorkloadIdentity",
+      Effect: "Allow",
+      Action: [
+        "bedrock-agentcore:CreateWorkloadIdentity",
+        "bedrock-agentcore:DeleteWorkloadIdentity",
+      ],
+      Resource: PREVIEW_WORKLOAD_IDENTITIES,
+    },
+    {
+      Sid: "ReadPreviewWebAnswerWorkloadIdentity",
+      Effect: "Allow",
+      Action: ["bedrock-agentcore:GetWorkloadIdentity"],
+      Resource: PREVIEW_WORKLOAD_IDENTITIES,
     },
     {
       Sid: "ListPreviewGateways",

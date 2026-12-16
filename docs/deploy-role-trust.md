@@ -720,7 +720,11 @@ permits Gateway targets and passes only `gp-pr-*` roles to AgentCore with the
 preview tags on the request. `GpApiPreviewRoleBoundary` permits the preview task
 role to call `InvokeGateway` on a preview-tagged Gateway, and no other Gateway.
 It also allows `InvokeWebAnswer` on the AWS-owned Web Answer tool in us-east-1
-so the preview Gateway's own service role can reach the connector. A preview
+so the preview Gateway's own service role can reach the connector. AgentCore
+creates a workload identity for each Gateway. Its exact name and tags come
+from AgentCore, so the preview role's boundary for create, read and delete is
+the identity's `gp-api-web-answer-pr-*` name prefix in the default directory.
+No tag condition applies to this action. A preview
 stack deleting its stack removes the Gateway, target and service role with it;
 a missing teardown never touches dev or prod.
 
