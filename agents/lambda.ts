@@ -3,6 +3,7 @@ import { getAgent } from './registry'
 import { resolveModel } from './providers'
 import { logRunEnd, runLogger, stepFields } from './log'
 import { recorderFor } from './record'
+import { secretLoader } from './secrets'
 import type { World } from './types'
 import './index'
 
@@ -44,6 +45,10 @@ export type LambdaContext = {
 // that dies mid-run leaves no record and no failure, and the async retry then
 // starts the whole thing again.
 const DEADLINE_MARGIN_MS = 5_000
+
+// One fetch per container: the memo belongs to the module and the Lambda reuses
+// the process across invocations.
+const loadAgentSecrets = secretLoader()
 
 const isPayload = (event: unknown): event is InvokePayload =>
   typeof event === 'object' &&
@@ -90,6 +95,7 @@ export const handle = async (
     return { runId, agent: payload.agent, status: 'failed', reason: 'error' }
   }
 
+  await loadAgentSecrets()
   log.info('run start')
   const result = await runAgent(agent, payload.request, log, {
     world,
