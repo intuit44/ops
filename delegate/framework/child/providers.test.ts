@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { bedrockFetchWithStopDetails, BEDROCK_JSON_INSTRUCTION, BEDROCK_MAX_OUTPUT_TOKENS, dropStrayClosers, extractJsonObject, fixQuoteSlips, liftTaggedSummary, requiredFieldsReminder, repairJsonAnswer, PROVIDER_OPTIONS, isBedrockKey, resolveModel, withBedrockCachePoint } from "./providers";
+import { bedrockFetchWithStopDetails, BEDROCK_JSON_INSTRUCTION, lastSchemaValidObject, BEDROCK_MAX_OUTPUT_TOKENS, dropStrayClosers, extractJsonObject, fixQuoteSlips, liftTaggedSummary, requiredFieldsReminder, repairJsonAnswer, PROVIDER_OPTIONS, isBedrockKey, resolveModel, withBedrockCachePoint } from "./providers";
 
 // The provider seam: a model key `<provider>:<model>` resolves to a model, and a
 // bare key still means Anthropic. Nothing here makes a paid call: the requests are
@@ -422,4 +422,73 @@ test("an answer that was not refused, and a signed request, go through as they w
     body,
   });
   assert.deepEqual(signed.sent[0], { messages: [] });
+});
+
+// The #701 answers, cut down. Twice on first passes and once on a repair turn the
+// model wrote a review without the plan field, noticed, wrote a sentence, and then
+// wrote the whole object again with it. The text as a whole is not JSON, and from
+// the first `{` to the last `}` is two objects with prose between them.
+const PLANNED = {
+  type: "object",
+  required: ["status", "findings", "summary", "planConsistency"],
+  properties: {
+    status: { type: "string", const: "complete" },
+    findings: { type: "array" },
+    summary: { type: "string" },
+    planConsistency: { type: "object", required: ["verdict"], properties: { verdict: { type: "string" } } },
+  },
+};
+const FIRST = '{"status":"complete","findings":[],"summary":"Adds the azure matrix entry."}';
+const CORRECTED =
+  '{"status":"complete","findings":[],"summary":"Adds the azure matrix entry.","planConsistency":{"verdict":"consistent"}}';
+const SELF_CORRECTED = `${FIRST}\n\nWait — I must output only the JSON object with planConsistency. Corrected final answer:\n\n${CORRECTED}`;
+
+test("lastSchemaValidObject takes the corrected object when the model wrote two", () => {
+  assert.deepEqual(JSON.parse(lastSchemaValidObject(SELF_CORRECTED, PLANNED) ?? "null"), JSON.parse(CORRECTED));
+  // The malformed key one repair turn wrote (`" planConsistency":null`) is still
+  // the first object's problem, and the correction after it wins.
+  const badKey = FIRST.replace(/}$/, '," planConsistency":null}');
+  const corrected = `${badKey}\n\nCorrection: the field above is malformed. The corrected object is:\n\n${CORRECTED}`;
+  assert.deepEqual(JSON.parse(lastSchemaValidObject(corrected, PLANNED) ?? "null"), JSON.parse(CORRECTED));
+});
+
+test("lastSchemaValidObject finds nothing when no object fits, and ignores braces inside strings", () => {
+  assert.equal(lastSchemaValidObject(FIRST, PLANNED), undefined);
+  assert.equal(lastSchemaValidObject(`${FIRST}\n\nWait, let me fix that: {"status":`, PLANNED), undefined);
+  assert.equal(lastSchemaValidObject("no object here", PLANNED), undefined);
+  const braces = '{"status":"complete","findings":[],"summary":"a } and a { inside","planConsistency":{"verdict":"x"}}';
+  assert.deepEqual(JSON.parse(lastSchemaValidObject(`${FIRST} then ${braces}`, PLANNED) ?? "null").summary, "a } and a { inside");
+});
+
+test("a Bedrock answer that corrects itself reaches the parser as the corrected object", async () => {
+  const saved = process.env.AWS_BEARER_TOKEN_BEDROCK;
+  process.env.AWS_BEARER_TOKEN_BEDROCK = "tok";
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        output: { message: { role: "assistant", content: [{ text: SELF_CORRECTED }] } },
+        stopReason: "end_turn",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )) as typeof fetch;
+  try {
+    const model = resolveModel("bedrock:claude-opus-5-5", { DELEGATE_BEDROCK_PROFILES: PROFILES });
+    if (typeof model === "string") throw new Error("expected a model object");
+    const result = await model.doGenerate({
+      prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+      responseFormat: { type: "json", schema: PLANNED },
+      providerOptions: PROVIDER_OPTIONS,
+    } as never);
+    const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+    assert.deepEqual(JSON.parse(text), JSON.parse(CORRECTED));
+    // What the model wrote is still kept for the log.
+    assert.equal(
+      (result.providerMetadata as { delegate?: { unextractedText?: string } }).delegate?.unextractedText,
+      SELF_CORRECTED,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.AWS_BEARER_TOKEN_BEDROCK;
+    else process.env.AWS_BEARER_TOKEN_BEDROCK = saved;
+  }
 });
