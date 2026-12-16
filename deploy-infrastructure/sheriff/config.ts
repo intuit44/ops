@@ -11,10 +11,11 @@
  * next click. "Approval policy" in `docs/sheriff.md` records that decision, the
  * group it replaces, and the security trade-off it accepts.
  *
- * The requester mapping is resolved the same way, gated on the `Engineers`
- * group. That is why the `sheriff-grant` role's inline policy carries
- * `GetUserId` and `IsMemberInGroups` scoped to both gate groups; see
- * `deploy/components/sheriff-grant.ts`.
+ * A group-gated requester mapping is resolved the same way, against the role's
+ * requester group (`Engineers` for AWS admin, `Data Engineers` for the
+ * `transformer` and `admin` Databricks roles). That is why the `sheriff-grant`
+ * role's inline policy carries `GetUserId` and `IsMemberInGroups` scoped to the
+ * gate groups; see `deploy/components/sheriff-grant.ts`.
  */
 import { IDENTITY_STORE_ID } from "../../utils/accounts";
 
@@ -51,10 +52,10 @@ export const DATA_ENGINEERS_GROUP_ID = "88914300-a061-70e5-aa91-132b0baa47f5";
 export const ADMINS_GROUP_ID = "88c1b330-a001-707a-06ca-94e289013bf5";
 
 /**
- * The `Engineers` Identity Store group id. Step 4's requester gate: only a
- * member of this group may submit a break-glass request, checked at request
- * time so an ineligible requester gets immediate feedback rather than a request
- * that can never be granted.
+ * The `Engineers` Identity Store group id. The requester gate for `aws:admin`:
+ * only a member of this group may request AWS admin, checked at request time so
+ * an ineligible requester gets immediate feedback rather than a request that
+ * can never be granted.
  */
 export const ENGINEERS_GROUP_ID = "383193a0-7001-70d9-a321-ffe6d8af7378";
 

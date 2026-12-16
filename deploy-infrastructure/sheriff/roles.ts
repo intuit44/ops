@@ -8,16 +8,21 @@
  * `docs/sheriff-databricks.md`.
  *
  * Every role keeps the same duration options (`DURATION_OPTIONS`), the same
- * per-user daily request cap, the same two-person rule and the same requester
- * gate, the `Engineers` Identity Center group. The
- * `Approvers` group approves `aws:admin` and `Data Engineers` approves the
- * Databricks roles. Both are Identity Center groups: Databricks does not show
- * group members to a principal that is not an admin, so its own groups cannot
- * be the gate. The active-grant
- * lock is per person and role, so someone can hold `aws:admin` and
+ * per-user daily request cap, the same two-person rule and a requester gate.
+ * `aws:admin` is gated on the `Engineers` Identity Center group;
+ * `databricks:transformer` and `databricks:admin` are gated on `Data
+ * Engineers`; `databricks:pii_viewer` is open to any Databricks user whose
+ * user name matches the requester's Slack email. The group gates are Identity
+ * Center groups: Databricks does not show group members to a principal that is
+ * not an admin, so its own groups cannot be the gate. The active-grant lock is
+ * per person and role, so someone can hold `aws:admin` and
  * `databricks:pii_viewer` at once, but not two `pii_viewer` grants.
  */
-import { APPROVERS_GROUP_ID, DATA_ENGINEERS_GROUP_ID } from "./config";
+import {
+  APPROVERS_GROUP_ID,
+  DATA_ENGINEERS_GROUP_ID,
+  ENGINEERS_GROUP_ID,
+} from "./config";
 
 export type RoleSystem = "aws" | "databricks";
 
@@ -26,6 +31,16 @@ export type RoleId =
   | "databricks:pii_viewer"
   | "databricks:transformer"
   | "databricks:admin";
+
+export type GroupConfig = { id: string; name: string; howToJoin: string };
+
+/**
+ * Who may request a role: a group in Identity Center, or any Databricks user
+ * whose user name matches the requester's Slack email.
+ */
+export type RequesterGate =
+  | { kind: "databricks-user" }
+  | { kind: "group"; group: GroupConfig };
 
 export type RoleConfig = {
   id: RoleId;
@@ -38,13 +53,21 @@ export type RoleConfig = {
    */
   group: string;
   /** The Identity Center group whose members may approve this role. */
-  approvers: { id: string; name: string; howToJoin: string };
+  approvers: GroupConfig;
+  /** Who may submit a request for this role. */
+  requester: RequesterGate;
 };
 
 const APPROVERS = {
   id: APPROVERS_GROUP_ID,
   name: "Approvers",
   howToJoin: "Ask an engineer to add you to eng-admin@goodparty.org.",
+};
+
+const ENGINEERS = {
+  id: ENGINEERS_GROUP_ID,
+  name: "Engineers",
+  howToJoin: "Ask an engineer to add you to engineering@goodparty.org.",
 };
 
 const DATA_ENGINEERS = {
@@ -61,6 +84,7 @@ export const ROLES: readonly RoleConfig[] = [
     label: "AWS admin (AdministratorAccess)",
     group: "Admins",
     approvers: APPROVERS,
+    requester: { kind: "group", group: ENGINEERS },
   },
   {
     id: "databricks:pii_viewer",
@@ -68,6 +92,7 @@ export const ROLES: readonly RoleConfig[] = [
     label: "Databricks pii_viewer",
     group: "pii_viewer",
     approvers: DATA_ENGINEERS,
+    requester: { kind: "databricks-user" },
   },
   {
     id: "databricks:transformer",
@@ -75,6 +100,7 @@ export const ROLES: readonly RoleConfig[] = [
     label: "Databricks transformer",
     group: "transformer",
     approvers: DATA_ENGINEERS,
+    requester: { kind: "group", group: DATA_ENGINEERS },
   },
   {
     id: "databricks:admin",
@@ -82,6 +108,7 @@ export const ROLES: readonly RoleConfig[] = [
     label: "Databricks admin",
     group: "admin",
     approvers: DATA_ENGINEERS,
+    requester: { kind: "group", group: DATA_ENGINEERS },
   },
 ];
 

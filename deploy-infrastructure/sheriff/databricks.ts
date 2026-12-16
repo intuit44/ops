@@ -16,7 +16,7 @@
  * - a workspace-level token from the same client id and secret, for SCIM
  *   reads: resolving a Slack email to a Databricks user. The principal is a
  *   plain workspace user, which can find users but cannot see group members,
- *   so eligibility is checked in Identity Center, not here.
+ *   so group-gated roles are checked in Identity Center, not here.
  *
  * The client id, the client secret and the account id live in the `sheriff`
  * secret as `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` and

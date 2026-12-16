@@ -48,7 +48,7 @@ import {
   SSO_PORTAL_URL,
   SWEEP_GRANTING_GRACE_MS,
 } from "./sheriff/config";
-import { ROLES } from "./sheriff/roles";
+import { ROLES, roleConfig } from "./sheriff/roles";
 import {
   buildApprovalBlocks,
   buildDecidedBlocks,
@@ -795,13 +795,17 @@ describe("evaluateDecision", () => {
 });
 
 describe("requester eligibility gate", () => {
+  const awsAdmin = roleConfig("aws:admin")!;
+  const piiViewer = roleConfig("databricks:pii_viewer")!;
+  const transformer = roleConfig("databricks:transformer")!;
   const base = {
+    role: transformer,
     slackEmail: "engineer@goodparty.org",
     identityStoreUserId: "user-1",
-    isEngineersMember: true,
+    isGroupMember: true,
   };
 
-  it("accepts an engineer with a resolvable Identity Center user", () => {
+  it("accepts a group member with a resolvable Identity Center user", () => {
     assert.deepEqual(evaluateEligibility(base), {
       ok: true,
       email: "engineer@goodparty.org",
@@ -809,14 +813,27 @@ describe("requester eligibility gate", () => {
     });
   });
 
-  it("fails when Slack has no email, with its own message", () => {
+  it("accepts a databricks-user role with only a Slack email", () => {
+    assert.deepEqual(
+      evaluateEligibility({
+        role: piiViewer,
+        slackEmail: "staff@goodparty.org",
+      }),
+      { ok: true, email: "staff@goodparty.org" },
+    );
+  });
+
+  it("fails when Slack has no email, naming the role", () => {
     const result = evaluateEligibility({ ...base, slackEmail: undefined });
     assert.equal(result.ok, false);
     assert.equal(result.ok ? "" : result.failure, "no-slack-email");
-    assert.match(eligibilityErrorMessage("no-slack-email"), /email address/);
+    assert.match(
+      eligibilityErrorMessage("no-slack-email", piiViewer),
+      /email address.*Databricks pii_viewer/,
+    );
   });
 
-  it("fails when no Identity Center user matches the email, naming it", () => {
+  it("fails a group-gated role when no Identity Center user matches the email", () => {
     const result = evaluateEligibility({
       ...base,
       identityStoreUserId: undefined,
@@ -824,37 +841,32 @@ describe("requester eligibility gate", () => {
     assert.equal(result.ok, false);
     assert.equal(result.ok ? "" : result.failure, "no-identity-user");
     assert.match(
-      eligibilityErrorMessage("no-identity-user", "engineer@goodparty.org"),
-      /engineer@goodparty\.org/,
+      eligibilityErrorMessage("no-identity-user", transformer, "a@goodparty.org"),
+      /a@goodparty\.org.*Databricks transformer.*Data Engineers/,
     );
   });
 
-  it("fails when the user is not an Engineers member, with its own message", () => {
-    const result = evaluateEligibility({ ...base, isEngineersMember: false });
+  it("names the role and its group when the user is outside the requester group", () => {
+    const result = evaluateEligibility({ ...base, isGroupMember: false });
     assert.equal(result.ok, false);
-    assert.equal(result.ok ? "" : result.failure, "not-engineer");
+    assert.equal(result.ok ? "" : result.failure, "not-group-member");
     assert.match(
-      eligibilityErrorMessage("not-engineer", "engineer@goodparty.org"),
-      /Engineers group/,
+      eligibilityErrorMessage("not-group-member", transformer, "engineer@goodparty.org"),
+      /Data Engineers group.*Databricks transformer/,
+    );
+    assert.match(
+      eligibilityErrorMessage("not-group-member", awsAdmin, "engineer@goodparty.org"),
+      /Engineers group.*AWS admin/,
     );
   });
 
   it("treats a missing membership result as not eligible", () => {
     const result = evaluateEligibility({
       ...base,
-      isEngineersMember: undefined,
+      isGroupMember: undefined,
     });
     assert.equal(result.ok, false);
-    assert.equal(result.ok ? "" : result.failure, "not-engineer");
-  });
-
-  it("gives the three failure modes distinct messages", () => {
-    const messages = [
-      eligibilityErrorMessage("no-slack-email"),
-      eligibilityErrorMessage("no-identity-user", "a@b.c"),
-      eligibilityErrorMessage("not-engineer", "a@b.c"),
-    ];
-    assert.equal(new Set(messages).size, 3);
+    assert.equal(result.ok ? "" : result.failure, "not-group-member");
   });
 });
 

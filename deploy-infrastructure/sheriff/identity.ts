@@ -2,11 +2,11 @@
  * The AWS calls the break-glass tool makes into the management account, through
  * the `sheriff-grant` role.
  *
- * Step 4 resolves the requester from their Slack email and gates them on the
- * `Engineers` group, then grants by adding them to `Admins`. Everything here
- * uses the same assumed-role credentials; the Lambda's own role holds no
- * `identitystore` action, only `sts:AssumeRole` on the one `sheriff-grant` ARN
- * (see `deploy-infrastructure/sheriff-lambda.ts`).
+ * Step 4 resolves a group-gated requester from their Slack email and checks
+ * membership in the role's group, then grants by adding them to `Admins`.
+ * Everything here uses the same assumed-role credentials; the Lambda's own
+ * role holds no `identitystore` action, only `sts:AssumeRole` on the one
+ * `sheriff-grant` ARN (see `deploy-infrastructure/sheriff-lambda.ts`).
  *
  * Region: Identity Center is a global service and its ARNs carry no region, but
  * the SDK still needs one to pick an endpoint. `us-west-2` is the region every
@@ -30,11 +30,7 @@ import {
   IDENTITY_STORE_ID,
   MANAGEMENT_ACCOUNT_ID,
 } from "../../utils/accounts";
-import {
-  ADMINS_GROUP_ID,
-  APPROVERS_GROUP_ID,
-  ENGINEERS_GROUP_ID,
-} from "./config";
+import { ADMINS_GROUP_ID, APPROVERS_GROUP_ID } from "./config";
 
 export const REGION = "us-west-2";
 
@@ -107,27 +103,9 @@ export const lookupIdentityStoreUserId = async (
   }
 };
 
-/** Whether the user is a member of `Engineers`, the requester gate. */
-export const isEngineersMember = async (
-  client: IdentitystoreClient,
-  identityStoreUserId: string,
-): Promise<boolean> => {
-  const result = await client.send(
-    new IsMemberInGroupsCommand({
-      IdentityStoreId: IDENTITY_STORE_ID,
-      GroupIds: [ENGINEERS_GROUP_ID],
-      MemberId: { UserId: identityStoreUserId },
-    }),
-  );
-  return (
-    result.Results?.find((entry) => entry.GroupId === ENGINEERS_GROUP_ID)
-      ?.MembershipExists === true
-  );
-};
-
 /**
- * Whether the user is a member of a group. The approver gates use it, live on
- * every click.
+ * Whether the user is a member of a group. Group-gated requester roles check
+ * it at submit; the approver gates check it live on every click.
  */
 export const isGroupMember = async (
   client: IdentitystoreClient,
