@@ -192,17 +192,18 @@ describe("the models the file serves", () => {
       served.some((entry) => entry.provider === "azure"),
       "a managed provider's models must be in the freshness check",
     );
-    const azureEntry = served.find((entry) => entry.provider === "azure");
-    assert.ok(azureEntry, "config.json's azure key serves no models");
-    assert.equal(
-      azureEntry.id,
-      "Microsoft-Decision-1.1",
-      "config.json's azure key serves the Microsoft-Decision-1.1 model",
+    const azureEntries = served.filter((entry) => entry.provider === "azure");
+    assert.deepEqual(
+      azureEntries.map((entry) => entry.id).sort(),
+      ["Microsoft-Decision-1.1", "gpt-6-luna"],
+      "config.json's azure key serves the two specialised decisions models",
     );
-    assert.equal(
-      azureEntry.source,
-      "Microsoft-Decision-1.1",
-      "the azure key's alias model_name must point at the priced datasheet row",
+    assert.deepEqual(
+      azureEntries
+        .map((entry) => `${entry.id}=>${entry.source}`)
+        .sort(),
+      ["Microsoft-Decision-1.1=>Microsoft-Decision-1.1", "gpt-6-luna=>gpt-6-luna"],
+      "the azure key's alias model_name must point at the priced datasheet row for each model",
     );
     // Everything managed is there: the loop covers every provider in config.json.
     assert.ok(served.some((entry) => entry.provider === "bedrock"));

@@ -17,16 +17,21 @@
  * class is in exactly one of: deployed here, a declared gap with a reason, or
  * pending a deployment of its own.
  *
- * Step 4 creates exactly `FOUNDRY_DEPLOYMENTS`. On 2026-12-15 the one entry
+ * Step 4 creates exactly `FOUNDRY_DEPLOYMENTS`. On 2026-12-15 the entry
  * changed from the `gpt-6.2-sol` deployment to the specialised
  * `Microsoft-Decision-1.1` model (`covers: null`), deployed as `decision-1-1`
  * because Azure rejects `Microsoft` as a reserved word in a resource name. The
  * GPT deployment was deprovisioned and the plan's own illustration of a
  * specialised model took its place. `openai.gpt-6.2-sol`
- * is therefore back in `FOUNDRY_PENDING` rather than deployed. Each later
- * promotion is its own PR that moves one class from `FOUNDRY_PENDING` into
- * `FOUNDRY_DEPLOYMENTS`, which is why the pending list exists at all: a
- * two-state test would be red on the commit that introduces it.
+ * is therefore back in `FOUNDRY_PENDING` rather than deployed. On 2026-12-16 a
+ * second specialised deployment joined it: `gpt-6-luna` (format `OpenAI`,
+ * version `2026-09-22`), the only model Microsoft's Decisions API supports and
+ * an Azure OpenAI model. Both entries carry `covers: null` because they answer
+ * Bifrost's decision request type rather than standing in for one of the nine
+ * served chat classes. Each later promotion of a served class is its own PR
+ * that moves it from `FOUNDRY_PENDING` into `FOUNDRY_DEPLOYMENTS`, which is why
+ * the pending list exists at all: a two-state test would be red on the commit
+ * that introduces it.
  */
 
 import { WORKBENCH_MODELS } from "./bedrock-models";
@@ -51,9 +56,10 @@ export type FoundryDeployment = {
   format: "OpenAI" | "Microsoft";
   /**
    * The served class this stands in for, or `null` for a specialised model.
-   * A `null` entry is reachable only by a client that sends its own request
-   * type; the plan's Microsoft-Decision illustration is the case, and it is
-   * why this field is nullable from the start rather than retrofitted.
+   * A `null` entry answers its own request type rather than substituting for a
+   * served chat class; the plan's Microsoft-Decision illustration and the
+   * GPT-6 Luna Decisions deployment are the cases, and it is why this field is
+   * nullable from the start rather than retrofitted.
    */
   covers: string | null;
   /**
@@ -81,13 +87,17 @@ export type FoundryPending = {
 /**
  * The deployments this project creates.
  *
- * One entry, the specialised decision model, changed on 2026-12-15: the
- * `gpt-6.2-sol` deployment was deprovisioned and the `Microsoft-Decision-1.1`
- * model took its place, deployed as `decision-1-1`. Its `covers: null` marks it
- * as a specialised model — served on
- * Bifrost's decision request type (`/v1/decisions`, routed to Azure's
+ * Two entries, both specialised decision models, as of 2026-12-16. On
+ * 2026-12-15 the `gpt-6.2-sol` deployment was deprovisioned and the
+ * `Microsoft-Decision-1.1` model took its place, deployed as `decision-1-1`.
+ * Its `covers: null` marks it as a specialised model — served on Bifrost's
+ * decision request type (`/v1/decisions`, routed to Azure's
  * `/providers/microsoft/v1/systemone`), not as a stand-in for any served chat
- * class — and `openai.gpt-6.2-sol` is back in `FOUNDRY_PENDING`.
+ * class — and `openai.gpt-6.2-sol` is back in `FOUNDRY_PENDING`. On 2026-12-16
+ * `gpt-6-luna` joined it: the only model Microsoft's Decisions API supports,
+ * deployed as `gpt-6-luna` with format `OpenAI` and version `2026-09-22`, and
+ * routed by Bifrost to Azure's `/openai/v1/decisions`. It is `covers: null` too:
+ * it answers the Decisions API rather than any of the served chat classes.
  *
  * The deployment name is the wire id. `config.json`'s Azure key carries exactly
  * these names, and a test beside the class assertions holds the two together;
@@ -106,6 +116,20 @@ export const FOUNDRY_DEPLOYMENTS: FoundryDeployment[] = [
     covers: null,
     verdict: "specialised",
     note: "the plan's Microsoft-Decision illustration (§5.5), deploying the Microsoft-Decision-1.1 model as decision-1-1 on 2026-12-15 in place of the GPT-6.2-Sol deployment; serves decisions on /providers/microsoft/v1/systemone, not chat",
+  },
+  {
+    // The only model Microsoft's Decisions API supports. The catalogue names
+    // the model `gpt-6-luna` (2026-09-22); the model-router table lists its
+    // format as `OpenAI`. Microsoft's Decisions how-to uses `gpt-6-luna` as its
+    // deployment name too and notes the request's `model` is the deployment
+    // name, so the deployment, the model and the wire id are the same string.
+    deployment: "gpt-6-luna",
+    model: "gpt-6-luna",
+    version: "2026-09-22",
+    format: "OpenAI",
+    covers: null,
+    verdict: "specialised",
+    note: "the GPT-6 Luna Decisions deployment (the only model Microsoft's Decisions API supports), deployed as gpt-6-luna on 2026-12-16; serves decisions on /openai/v1/decisions (gateway /v1/decisions), not one of the served chat classes",
   },
 ];
 

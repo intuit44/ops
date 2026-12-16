@@ -429,6 +429,19 @@ janitor (the description below says why), and its model name is still
 `Microsoft-Decision-1.1`; the sentinel swap, rotation and EIP re-pin steps are
 unchanged.
 
+**Amended 2026-12-16 — a second decisions deployment, `gpt-6-luna`.** The
+`azure` entry's `allowed_models` is now
+`["Microsoft-Decision-1.1", "gpt-6-luna"]` (budgets unchanged: `$100/month`).
+`gpt-6-luna` is the only model Microsoft's Decisions API supports; the model,
+the Azure deployment and the request's `model` all use the same string,
+`gpt-6-luna`, with format `OpenAI` and version `2026-09-22`. Both deployments
+answer the gateway's `/v1/decisions` route — `Microsoft-Decision-1.1` on Azure's
+System One shape (`/providers/microsoft/v1/systemone`) and `gpt-6-luna` on
+OpenAI's decisions shape (`/openai/v1/decisions`). **Quota caveat:** `gpt-6-luna`
+has its own per-model/per-version Global Standard pool, whose allocation in
+`WorkBench` is **unconfirmed** — the `deploy-azure` apply is refused without it,
+and quota is a portal/support-plane act, not Pulumi (plan §3.2b, §10 item 7).
+
 1. [Swap the sentinel for a real credential](#1-swap-the-sentinel-for-a-real-credential)
 2. [Rotate the client secret](#2-rotate-the-client-secret)
 3. [Re-pin the network allowlist](#3-re-pin-the-network-allowlist)
@@ -757,9 +770,10 @@ GW=https://bifrost.workbench.goodparty.org
 ```
 
 2. Create the key, with an Azure provider config that names **exactly** the
-   model `utils/foundry-models.ts` serves — one today, `Microsoft-Decision-1.1`,
-   which is deployed as `decision-1-1` (until 2026-12-15 it was `gpt-6.2-sol`).
-   An empty `allowed_models` is deny-by-default, so it must name one:
+   models `utils/foundry-models.ts` serves — two today, `Microsoft-Decision-1.1`
+   and `gpt-6-luna`; `Microsoft-Decision-1.1` is deployed as `decision-1-1`
+   (until 2026-12-15 it was `gpt-6.2-sol`) and `gpt-6-luna` as `gpt-6-luna`.
+   An empty `allowed_models` is deny-by-default, so it must name them:
 
 ```sh
 curl -sS -X POST "$GW/api/governance/virtual-keys" \
@@ -770,7 +784,7 @@ curl -sS -X POST "$GW/api/governance/virtual-keys" \
     "description": "hand-minted Foundry fallback key; no lambda-managed marker on purpose. Owner: <who>. Expires: <date>.",
     "is_active": true,
     "provider_configs": [
-      { "provider": "azure", "allowed_models": ["Microsoft-Decision-1.1"], "key_ids": ["*"] }
+      { "provider": "azure", "allowed_models": ["Microsoft-Decision-1.1", "gpt-6-luna"], "key_ids": ["*"] }
     ]
   }' | jq '{name, description, is_active, provider_configs}'
 ```
@@ -787,10 +801,11 @@ and the bare name (`ParseModelString` in `core/schemas/utils.go`, called from
 name. The one branch in `IsModelAllowedForProvider` that would accept a
 provider-prefixed allowlist entry requires the provider's own model list to
 carry the prefixed form, which Azure's does not — `config.json` gives it
-`["Microsoft-Decision-1.1"]`. That is read from the pinned tag rather than exercised.
-**Verified 2026-12-10, before the 2026-12-15 swap:** the key that worked was
-scoped to `gpt-6.2-sol` while the request named `azure/gpt-6.2-sol`.
-A prefixed entry was not tried, and this page does not say to use one.
+`["Microsoft-Decision-1.1", "gpt-6-luna"]`. That is read from the pinned tag
+rather than exercised. **Verified 2026-12-10, before the 2026-12-15 swap:** the
+key that worked was scoped to `gpt-6.2-sol` while the request named
+`azure/gpt-6.2-sol`. A prefixed entry was not tried, and this page does not say
+to use one.
 
 **The description must not start with the Lambda marker.** A key that does is
 one the janitor will converge and eventually deactivate, which is the opposite
@@ -832,6 +847,57 @@ The hostname is the same Foundry account endpoint; the gateway's model entry is
 prefixed form `azure/Microsoft-Decision-1.1` is the one to send (the same
 prefix rule as below). The Azure deployment's `format` is `Microsoft` (not
 `OpenAI`), and a deployment declared `OpenAI` is rejected by Azure.
+
+**Amended 2026-12-16 — `gpt-6-luna` on the same `/v1/decisions` route, but
+Azure's OpenAI decisions shape (`/openai/v1/decisions`).** Its `config.json`
+models entry is now `["Microsoft-Decision-1.1", "gpt-6-luna"]`, with `gpt-6-luna`
+aliased to the deployment wire id `gpt-6-luna` (the catalogue name, the wire id
+and the deployment name are the same string). Bifrost's Azure provider picks
+the route by model family: an OpenAI decisions model is sent to
+`/openai/v1/decisions` through OpenAI's handler, everything else to
+`/providers/microsoft/v1/systemone`
+(`core/providers/azure/azure.go:781-845` at the pinned tag; `gpt-6-luna` is in
+`openAIDecisionModelPrefixes` via `DefaultSupportsDecisions`). The gateway route
+is unchanged: `POST "$GW/v1/decisions"` with `"model": "azure/gpt-6-luna"` (the
+`azure/` prefix rule still applies because the gateway resolves `provider/model`
+and the key's allowlist holds the bare name `gpt-6-luna`). Azure's Decisions API
+documents `gpt-6-luna` as its only supported model and the request's `model` as
+the deployment name; the `questions` shape is the same `{ type, name,
+instructions, choices|levels }` shape (types `predicate | choice | score`).
+**Not live-verified:** the deployment does not exist yet — its quota is
+unconfirmed (plan §3.2b/§10 item 7) — and this shape is read from Microsoft's
+Decisions API page (`learn.microsoft.com/azure/foundry/openai/how-to/decisions`,
+read 2026-12-16) and Bifrost's pinned source, not exercised. Recall that East
+US 2 is excluded from the Decisions API rollout, while the stack deploys in
+`westus3`; the catalogue lists `westus3` for `gpt-6-luna`.
+
+```sh
+curl -sS -X POST "$GW/v1/decisions" \
+  -H "Authorization: Bearer $FOUNDRY_KEY" \
+  -H 'content-type: application/json' \
+  -d '{
+    "model": "azure/gpt-6-luna",
+    "input": "Customer says: I was charged twice for the same order.",
+    "questions": [
+      { "type": "predicate", "name": "refund_requested",
+        "instructions": "Does the customer ask for a refund?" }
+    ]
+  }' | jq '{model, answers, usage}'
+```
+
+A success is an `answers[0]` of type `predicate` with a `probability` and a
+non-empty `usage` (`input_tokens`, `output_tokens`, `total_tokens` — OpenAI's
+Decisions API reports input tokens only for billing, output 0). A `404
+deployment not found` here means the `gpt-6-luna` deployment has not been
+created (likely the quota refusal above).
+
+**The provider prefix rule, for both:** the allowlist holds the bare model names
+(`Microsoft-Decision-1.1`, `gpt-6-luna`), while the request's `model` carries
+the provider prefix (`azure/<name>`); Bifrost strips the known prefix for
+provider routing and governance matches the bare name against the key.
+`gpt-6-luna` does not collide with a Bedrock class in `config.json`, but the
+prefixed form is still the convention used here (and `azure/gpt-6-luna` is what
+the smoke test sends).
 
 **The chat section that follows is the 2026-12-10 record for `gpt-6.2-sol`,
 kept because the prefix/route distinctions it documents still apply to any
@@ -888,10 +954,10 @@ worth distinguishing:
 | Response | Meaning | Where to go |
 |---|---|---|
 | `provider_blocked` | The key does not carry an Azure `provider_configs` entry — governance refused it before routing looked at the model | step 2 above; re-read the create body |
-| `400` `could not auto resolve a provider for the request, please specify a provider explicitly` | Governance allowed the request and routing then found no single provider for the model name — nothing was called, and the key is fine | qualify the model in the request: `azure/Microsoft-Decision-1.1`, as above |
+| `400` `could not auto resolve a provider for the request, please specify a provider explicitly` | Governance allowed the request and routing then found no single provider for the model name — nothing was called, and the key is fine | qualify the model in the request: `azure/Microsoft-Decision-1.1` or `azure/gpt-6-luna`, as above |
 | `401` from Azure | The service principal's secret is wrong or was rotated without a restart | step 2 |
 | `403` from Azure, quickly, with no auth detail | The network ACL does not allow the NAT address | step 3 |
-| `404` deployment not found | The key names a deployment that does not exist | `utils/foundry-models.ts` and `pulumi stack output` on `organization/azure/main` |
+| `404` deployment not found | The key names a deployment that does not exist | `utils/foundry-models.ts` and `pulumi stack output` on `organization/azure/main`; for `gpt-6-luna`, check its quota was granted and the deployment applied |
 | `429` | Quota, not configuration | `deploy-azure/foundry.ts`'s capacity, or Azure's own quota blade |
 
 **`provider_blocked` and the auto-resolve error are opposites, and telling them
@@ -958,7 +1024,11 @@ npx --no-install tsx -e '
    failed call: either upstream has caught up since (re-run) or the model needs
    an entry in `deploy-workbench/bifrost/model-metadata-overrides.json`. A
    **missing row** is different — check that the smoke call was inside the
-   window and that its virtual key is the one that made it.
+   window and that its virtual key is the one that made it. The filter in the
+   snippet above (`r.model === "gpt-6.2-sol"`) is the 2026-12-10 record; for the
+   current deployments filter on the model you called (`Microsoft-Decision-1.1`
+   or `gpt-6-luna`), or on `decision-1-1` if the row records the resolved
+   deployment wire id.
 
 6. **Revoking it** is `DELETE /api/governance/virtual-keys/{vk_id}`, with the
    same header. Do that when the key's owner changes, on the expiry written into

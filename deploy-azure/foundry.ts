@@ -154,6 +154,15 @@ export const foundryOwnerRoleId = (subscriptionId: pulumi.Input<string>) =>
  * shared pool; the previous deployment's GPT-6.2 Sol quota was 250,000 TPM on
  * `GlobalStandard`, which is the figure this constant was originally sized to.
  *
+ * **The per-model pool for `gpt-6-luna` (added to `FOUNDRY_DEPLOYMENTS`
+ * 2026-12-16) is unconfirmed.** Quota is per model and version (§3.2b), so the
+ * `Microsoft-Decision-1.1` allocation above does not extend to it; the
+ * deployment apply is refused (`InsufficientQuota`) until a portal/support-plane
+ * allocation exists in `WorkBench`, and that capacity request is not a Pulumi
+ * resource. This constant stays the same figure for both deployments — it is a
+ * request, not a reservation — and the quota prerequisite is recorded in
+ * `docs/foundry-backup-provider.md` §3.2b and §10 item 7.
+ *
  * - **`GlobalStandard` bills per token consumed, not per TPM reserved.** The
  *   capacity is a ceiling Azure enforces, not a purchase, so an allocation that
  *   mostly goes unused costs nothing. Provisioned throughput is the SKU where
@@ -332,7 +341,8 @@ export const createFoundry = ({
   // `entry.deployment`, which is not always the model id: Azure rejects a
   // deployment resource name containing a reserved word such as "Microsoft"
   // (`ContainsReservedWord`), so the Microsoft-Decision-1.1 model is deployed
-  // as `decision-1-1`.
+  // as `decision-1-1`. `gpt-6-luna` carries no reserved word and deploys under
+  // its own name.
   const deployments = createDeployments
     ? FOUNDRY_DEPLOYMENTS.map(
         (entry: FoundryDeployment) =>
@@ -349,10 +359,10 @@ export const createFoundry = ({
             },
             properties: {
               model: {
-                // `entry.format`: "OpenAI" for the Azure OpenAI family,
-                // "Microsoft" for Microsoft's specialised models such as
-                // Microsoft-Decision-1.1. Azure rejects a deployment whose
-                // format does not match the model's.
+                // `entry.format`: "OpenAI" for the Azure OpenAI family
+                // (gpt-6-luna), "Microsoft" for Microsoft's specialised models
+                // such as Microsoft-Decision-1.1. Azure rejects a deployment
+                // whose format does not match the model's.
                 format: entry.format,
                 name: entry.model,
                 version: entry.version,

@@ -112,22 +112,28 @@ describe("the three Foundry lists partition the served classes", () => {
     assert.deepEqual(extra, [], `listed but not served: ${extra.join(", ")}`);
   });
 
-  // One deployment, and since 2026-12-15 it is the specialised
-  // Microsoft-Decision-1.1 model rather than a chat class, under the valid
-  // Azure resource name `decision-1-1` because Azure rejects "Microsoft" as a
-  // reserved word in a deployment name. A second entry here before its
-  // promotion PR is a deployment nobody reviewed the cost or the quota for.
-  it("ships the specialised Decision-1.1 deployment", () => {
-    assert.deepEqual(foundryDeploymentNames(), ["decision-1-1"]);
-    const [entry] = FOUNDRY_DEPLOYMENTS;
-    assert.equal(entry?.model, "Microsoft-Decision-1.1");
-    assert.equal(entry?.version, "1");
-    assert.equal(entry?.format, "Microsoft");
+  // Two deployments, both specialised decision models rather than chat
+  // classes: Microsoft-Decision-1.1 since 2026-12-15, under the valid Azure
+  // resource name `decision-1-1` because Azure rejects "Microsoft" as a
+  // reserved word in a deployment name; and GPT-6 Luna (`gpt-6-luna`, version
+  // `2026-09-22`, format `OpenAI`), the only model Microsoft's Decisions API
+  // supports, added 2026-12-16. An entry here before its own reviewed PR is a
+  // deployment nobody reviewed the cost or the quota for.
+  it("ships the two specialised decision deployments", () => {
+    assert.deepEqual(foundryDeploymentNames(), ["decision-1-1", "gpt-6-luna"]);
+    const [decision, luna] = FOUNDRY_DEPLOYMENTS;
+    assert.equal(decision?.model, "Microsoft-Decision-1.1");
+    assert.equal(decision?.version, "1");
+    assert.equal(decision?.format, "Microsoft");
+    assert.equal(luna?.model, "gpt-6-luna");
+    assert.equal(luna?.version, "2026-09-22");
+    assert.equal(luna?.format, "OpenAI");
   });
 
   // `covers: null` is for a specialised model reachable only by its own request
-  // type. On 2026-12-15 the one deployment became exactly that: Decision 1.1
-  // answers `/v1/decisions`, not chat. Only a `covers: null` entry may carry the
+  // type. Both deployments are that: Decision 1.1 answers the System One shape
+  // on `/v1/decisions`, and GPT-6 Luna answers OpenAI's Decisions API on
+  // `/openai/v1/decisions`, not chat. Only a `covers: null` entry may carry the
   // `specialised` verdict, and vice versa.
   it("marks the deployment specialised with covers: null", () => {
     for (const entry of FOUNDRY_DEPLOYMENTS) {
@@ -376,7 +382,7 @@ describe("the deployment is the plan's decision of record", () => {
   // check the two facts the comment above the constant claims: the figure is
   // the model's whole allocation, and it clears the measured peak with room to
   // spare. A bare `250` could be checked against nothing.
-  it("uses GlobalStandard with the model's whole TPM allocation", () => {
+  it("uses GlobalStandard with the shared 250k TPM capacity", () => {
     assert.match(FOUNDRY_CODE, /name:\s*"GlobalStandard"/);
     assert.match(
       FOUNDRY_CODE,
@@ -389,7 +395,9 @@ describe("the deployment is the plan's decision of record", () => {
     assert.equal(tpm, 250_000, "the 250k TPM capacity kept from the Sol deployment");
 
     // ~220 tokens/second measured, so 220 * 60 = 13,200 TPM. Below twice that,
-    // the fallback throttles at the load it exists to absorb.
+    // the fallback throttles at the load it exists to absorb. The 250k is the
+    // shared constant every deployment asks for; whether gpt-6-luna's own
+    // per-model quota covers it is unconfirmed (plan §10 item 7).
     const measuredPeakTpm = 220 * 60;
     assert.ok(
       tpm >= measuredPeakTpm * 2,
@@ -406,20 +414,22 @@ describe("the deployment is the plan's decision of record", () => {
   it("pins the model version and refuses auto-upgrade", () => {
     assert.match(FOUNDRY_CODE, /versionUpgradeOption:\s*DeploymentModelVersionUpgradeOption\.NoAutoUpgrade/);
     for (const entry of FOUNDRY_DEPLOYMENTS) {
-      // A dated snapshot for a chat model; `Microsoft-Decision-1.1`'s catalogue
-      // version is the bare `1`. Both are a pinned literal rather than omitted.
+      // A dated snapshot for a chat model or `gpt-6-luna` (`2026-09-22`);
+      // `Microsoft-Decision-1.1`'s catalogue version is the bare `1`. All are a
+      // pinned literal rather than omitted.
       assert.match(entry.version, /^\d+(\.\d+)*$|^\d{4}-\d{2}-\d{2}$/, `${entry.deployment} has no pinned version`);
     }
   });
 
   // The deployment `format` is part of the model identity: Azure rejects
-  // a Microsoft-Decision deployment declared as `OpenAI`, and vice versa.
+  // a Microsoft-Decision deployment declared as `OpenAI`, and rejects an
+  // OpenAI model such as gpt-6-luna declared as `Microsoft`.
   it("takes the format from the entry, not a hard-coded OpenAI", () => {
     assert.match(FOUNDRY_CODE, /format:\s*entry\.format/);
     assert.equal(
       /format:\s*"OpenAI"/.test(FOUNDRY_CODE),
       false,
-      "the deployment format is per-model now; Decision 1.1 is format Microsoft",
+      "the deployment format is per-model now; Decision 1.1 is format Microsoft and gpt-6-luna is format OpenAI",
     );
     for (const entry of FOUNDRY_DEPLOYMENTS) {
       assert.ok(
@@ -442,7 +452,7 @@ describe("the deployment is the plan's decision of record", () => {
   // §9's gate is checkable rather than prose: the flag exists, it defaults off,
   // and the list the flag gates is the module's rather than a second copy.
   it("leaves FOUNDRY_DEPLOYMENTS intact regardless of the flag", () => {
-    assert.equal(foundryDeploymentNames().length, 1);
+    assert.equal(foundryDeploymentNames().length, 2);
   });
 
   // The workflow is what turns the flag on in the deployed state, and it is the
