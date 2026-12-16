@@ -170,15 +170,16 @@ to hand to **anyone with push access, unreviewed**. Concretely:
   other than the state passphrase.
 - No writes, anywhere, including the state bucket (subject to the lock check
   below).
-- State access for exactly the `ops`, `org`, `workbench`, `infrastructure` and
-  `azure` projects, never bucket-wide. The list has widened twice since this
-  document merged, once per project and each in the plan that owns it:
-  `infrastructure` in step 11 of
-  [`infrastructure-account.md`](./infrastructure-account.md), and `azure` in
-  step 8 of [`foundry-backup-provider.md`](./foundry-backup-provider.md). The
-  `azure` read is granted in its own PR, one ahead of the `pulumi-preview.yml`
-  change that will use it, because the ordering rule above requires the grant to
-  be applied first. Step 4's table below remains the record of what the role
+- State access for exactly the `ops`, `org`, `workbench`, `infrastructure`,
+  `azure` and `gcp` projects, never bucket-wide. The list has widened three
+  times since this document merged, once per project and each in the plan that
+  owns it: `infrastructure` in step 11 of
+  [`infrastructure-account.md`](./infrastructure-account.md), `azure` in
+  step 8 of [`foundry-backup-provider.md`](./foundry-backup-provider.md), and
+  `gcp` in step 5 of [`gcp-pulumi.md`](./gcp-pulumi.md). The `azure` and `gcp`
+  reads are each granted in their own PR, one ahead of the `pulumi-preview.yml`
+  change that will use them, because the ordering rule above requires the grant
+  to be applied first. Step 4's table below remains the record of what the role
   started with.
 - The `azure` preview also holds an **Azure** credential, separate from the AWS
   role and not a widening of it: the Entra app registration

@@ -1216,9 +1216,9 @@ export const githubActionsAzureDeploy: PolicyDocument = {
 };
 
 /**
- * The whole grant for the PR preview role. Read-only, and only the five
- * projects it can read state for. Four of them the workflow previews today;
- * `azure` is read one PR ahead of the `pulumi-preview.yml` matrix entry that
+ * The whole grant for the PR preview role. Read-only, and only the six
+ * projects it can read state for. Five of them the workflow previews today;
+ * `gcp` is read one PR ahead of the `pulumi-preview.yml` matrix entry that
  * will use it, because a grant has to be merged and applied before the
  * workflow that assumes it ("Apply ordering between workflows",
  * `docs/workbench-account.md`) and the two cannot land together. The one
@@ -1241,6 +1241,7 @@ export const githubActionsPulumiPreview: PolicyDocument = {
       "workbench",
       "infrastructure",
       "azure",
+      "gcp",
     ]),
     {
       Sid: "RuntimeSecretMetadata",
